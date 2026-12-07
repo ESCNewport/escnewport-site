@@ -1,0 +1,257 @@
+// ESCN Newport: the server behind escnewport.com
+// Serves the studio app and stores its records in the D1 database "escn-db".
+//
+//   GET  /api/me                       who is this browser (a private id, and whether it's the owner)
+//   GET  /api/doc?p=coll/id            read one record
+//   PUT  /api/doc?p=coll/id            write one record (body: JSON)        ?merge=1 to update fields
+//   DELETE /api/doc?p=coll/id          delete one record
+//   GET  /api/list?p=coll[&order=f&dir=desc&limit=n]   list a collection
+//   POST /api/list?p=coll              add a record with a new id
+//   GET  /owner                        owner sign-in (protected by Cloudflare Access)
+//   GET  /owner/signout                end the owner session on this device
+
+const COOKIE = 'escn_s';
+const DAY = 86400;
+const MAX_DOC = 900_000; // bytes; D1 rows top out around 2 MB
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    try {
+      if (url.pathname === '/owner') return ownerSignIn(req, env, url);
+      if (url.pathname === '/owner/signout') return ownerSignOut(req, env);
+      if (url.pathname.startsWith('/api/')) return await api(req, env, url);
+      return env.ASSETS.fetch(req);
+    } catch (e) {
+      return json({ error: 'server', message: String(e && e.message || e) }, 500);
+    }
+  },
+};
+
+/* ---------------- sessions ---------------- */
+
+async function key(env) {
+  let k = await env.CONFIG.get('session_key');
+  if (!k) {
+    const b = crypto.getRandomValues(new Uint8Array(32));
+    k = btoa(String.fromCharCode(...b));
+    await env.CONFIG.put('session_key', k);
+  }
+  return crypto.subtle.importKey('raw', Uint8Array.from(atob(k), c => c.charCodeAt(0)),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+
+async function seal(env, obj) {
+  const body = b64u(new TextEncoder().encode(JSON.stringify(obj)));
+  const sig = await crypto.subtle.sign('HMAC', await key(env), new TextEncoder().encode(body));
+  return body + '.' + b64u(sig);
+}
+async function unseal(env, tok) {
+  if (!tok || !tok.includes('.')) return null;
+  const [body, sig] = tok.split('.');
+  const ok = await crypto.subtle.verify('HMAC', await key(env), unb64u(sig), new TextEncoder().encode(body));
+  if (!ok) return null;
+  const o = JSON.parse(new TextDecoder().decode(unb64u(body)));
+  if (o.exp && o.exp < Date.now() / 1000) return null;
+  return o;
+}
+function cookieOf(req, name) {
+  const m = (req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)'));
+  return m ? m[1] : null;
+}
+const setCookie = (v, maxAge) => `${COOKIE}=${v}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+
+// Every browser gets a private random id (kept 2 years). The owner flag lasts 30 days.
+async function session(req, env) {
+  let s = await unseal(env, cookieOf(req, COOKIE));
+  let fresh = false;
+  if (!s || !s.uid) {
+    s = { uid: 'u_' + b64u(crypto.getRandomValues(new Uint8Array(16))), exp: Math.floor(Date.now() / 1000) + 730 * DAY };
+    fresh = true;
+  }
+  if (s.owner && s.ownerExp < Date.now() / 1000) { s.owner = false; fresh = true; }
+  return { s, fresh };
+}
+
+/* ---------------- owner sign-in via Cloudflare Access ---------------- */
+
+async function verifyAccess(req, env) {
+  const team = env.ACCESS_TEAM, aud = env.ACCESS_AUD;
+  if (!team || !aud) return null;
+  const jwt = req.headers.get('cf-access-jwt-assertion') || cookieOf(req, 'CF_Authorization');
+  if (!jwt) return null;
+  const [h, p, sig] = jwt.split('.');
+  const head = JSON.parse(new TextDecoder().decode(unb64u(h)));
+  const claims = JSON.parse(new TextDecoder().decode(unb64u(p)));
+  const certs = await (await fetch(`https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`, { cf: { cacheTtl: 3600 } })).json();
+  const jwk = (certs.keys || []).find(k => k.kid === head.kid);
+  if (!jwk) return null;
+  const pub = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pub, unb64u(sig), new TextEncoder().encode(h + '.' + p));
+  const now = Date.now() / 1000;
+  const audOk = Array.isArray(claims.aud) ? claims.aud.includes(aud) : claims.aud === aud;
+  if (!ok || !audOk || claims.exp < now || claims.iss !== `https://${team}.cloudflareaccess.com`) return null;
+  const owners = String(env.OWNER_EMAILS || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
+  if (owners.length && !owners.includes(String(claims.email || '').toLowerCase())) return null;
+  return claims.email || 'owner';
+}
+
+async function ownerSignIn(req, env) {
+  const who = await verifyAccess(req, env);
+  if (!who) return new Response('Owner sign-in is not set up yet, or this account is not allowed.', { status: 403 });
+  const { s } = await session(req, env);
+  s.owner = true; s.ownerEmail = who; s.ownerExp = Math.floor(Date.now() / 1000) + 30 * DAY;
+  await audit(env, who, 'owner-signin');
+  return new Response(null, { status: 302, headers: { location: '/#owner', 'set-cookie': setCookie(await seal(env, s), 730 * DAY) } });
+}
+async function ownerSignOut(req, env) {
+  const { s } = await session(req, env);
+  s.owner = false; delete s.ownerEmail; delete s.ownerExp;
+  return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': setCookie(await seal(env, s), 730 * DAY) } });
+}
+
+/* ---------------- who may do what ----------------
+   Mirrors the app's rules from the Claude version:
+   - each customer reads and writes only their own orders, claims and rentals
+   - designs, referral codes and gift codes can be created by anyone and read by code
+   - the gallery and ready-now boards are public to read
+   - the owner can read and change everything
+*/
+const split = p => { const a = String(p || '').split('/').filter(Boolean); return { coll: a.slice(0, -1).join('/'), id: a[a.length - 1], parts: a }; };
+const ID_OK = /^[A-Za-z0-9_\-.]{1,120}$/;
+
+function canDoc(op, parts, me, existing, body) {
+  if (me.owner) return true;
+  const [c, a, sub, b] = parts;
+  const mine = a === me.uid;
+  switch (c) {
+    case 'orders':
+    case 'rentals':
+      if (parts.length === 2) return mine && (op === 'get' || op === 'set');
+      if (parts.length === 4 && sub === 'list') return mine && (op === 'get' || (op === 'set' && !existing));
+      return false;
+    case 'claims':
+      return parts.length === 2 && mine && (op === 'get' || op === 'set' || op === 'update');
+    case 'designs':
+    case 'refs':
+      return parts.length === 2 && (op === 'get' || (op === 'set' && !existing));
+    case 'gifts':
+      if (parts.length !== 2) return false;
+      if (op === 'get') return true;
+      if (op === 'set') return !existing;                       // issued at checkout (moves to Stripe later)
+      if (op === 'update') return onlyKeys(body, ['used']);      // redeemed
+      return false;
+    case 'ready':
+      if (parts.length !== 2) return false;
+      if (op === 'get') return true;
+      if (op === 'update') return onlyKeys(body, ['sold']);
+      return false;
+    case 'gallery':
+      return parts.length === 2 && op === 'get';
+    default:
+      return false;
+  }
+}
+function canList(op, parts, me) {
+  if (me.owner) return true;
+  const [c, a, sub] = parts;
+  if (op === 'list') {
+    if (parts.length === 1) return c === 'gallery' || c === 'ready' || c === 'claims';
+    if (parts.length === 3 && sub === 'list') return (c === 'orders' || c === 'rentals') && a === me.uid;
+    return false;
+  }
+  if (op === 'add') return parts.length === 1 && c === 'gallery';
+  return false;
+}
+const onlyKeys = (o, ks) => o && typeof o === 'object' && Object.keys(o).length > 0 && Object.keys(o).every(k => ks.includes(k));
+
+/* ---------------- the API ---------------- */
+
+async function api(req, env, url) {
+  const { s, fresh } = await session(req, env);
+  const me = { uid: s.uid, owner: !!s.owner };
+  const res = await route(req, env, url, me);
+  if (fresh) res.headers.append('set-cookie', setCookie(await seal(env, s), 730 * DAY));
+  return res;
+}
+
+async function route(req, env, url, me) {
+  const m = req.method;
+  if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
+
+  // writes must come from this site, not another one
+  if (m !== 'GET' && m !== 'HEAD') {
+    const o = req.headers.get('origin');
+    if (o && new URL(o).host !== url.host) return json({ error: 'forbidden' }, 403);
+  }
+
+  if (url.pathname === '/api/doc') {
+    const { coll, id, parts } = split(url.searchParams.get('p'));
+    if (parts.length < 2 || parts.length % 2 || !parts.every(x => ID_OK.test(x))) return json({ error: 'bad_path' }, 400);
+    const row = await env.DB.prepare('SELECT data FROM docs WHERE collection=? AND id=?').bind(coll, id).first();
+    const existing = row ? JSON.parse(row.data) : null;
+
+    if (m === 'GET') {
+      if (!canDoc('get', parts, me, existing)) return json({ error: 'not_granted' }, 403);
+      return json({ exists: !!existing, data: existing });
+    }
+    if (m === 'PUT') {
+      const text = await req.text();
+      if (text.length > MAX_DOC) return json({ error: 'too_large' }, 413);
+      const body = JSON.parse(text || '{}');
+      const merge = url.searchParams.get('merge') === '1';
+      if (merge && !existing) return json({ error: 'not_found' }, 404);
+      if (!canDoc(merge ? 'update' : 'set', parts, me, existing, body)) return json({ error: 'not_granted' }, 403);
+      const next = merge ? Object.assign({}, existing, body) : body;
+      await env.DB.prepare(`INSERT INTO docs (collection,id,data,created_by) VALUES (?,?,?,?)
+        ON CONFLICT(collection,id) DO UPDATE SET data=excluded.data, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+        .bind(coll, id, JSON.stringify(next), me.uid).run();
+      if (me.owner) await audit(env, 'owner', merge ? 'update' : 'set', coll, id);
+      return json({ ok: true });
+    }
+    if (m === 'DELETE') {
+      if (!canDoc('delete', parts, me, existing)) return json({ error: 'not_granted' }, 403);
+      await env.DB.prepare('DELETE FROM docs WHERE collection=? AND id=?').bind(coll, id).run();
+      await audit(env, me.owner ? 'owner' : me.uid, 'delete', coll, id);
+      return json({ ok: true });
+    }
+  }
+
+  if (url.pathname === '/api/list') {
+    const parts = String(url.searchParams.get('p') || '').split('/').filter(Boolean);
+    if (!parts.length || parts.length % 2 === 0 || !parts.every(x => ID_OK.test(x))) return json({ error: 'bad_path' }, 400);
+    const coll = parts.join('/');
+
+    if (m === 'GET') {
+      if (!canList('list', parts, me)) return json({ error: 'not_granted' }, 403);
+      const limit = Math.min(500, Math.max(1, +url.searchParams.get('limit') || 500));
+      const order = url.searchParams.get('order');
+      const dir = url.searchParams.get('dir') === 'desc' ? 'DESC' : 'ASC';
+      let sql = 'SELECT id, data, updated_at FROM docs WHERE collection=?';
+      if (order && /^[A-Za-z0-9_]{1,40}$/.test(order)) sql += ` ORDER BY json_extract(data,'$.${order}') ${dir}`;
+      else sql += ' ORDER BY created_at ASC';
+      sql += ' LIMIT ?';
+      const { results } = await env.DB.prepare(sql).bind(coll, limit).all();
+      return json({ docs: results.map(r => ({ id: r.id, data: JSON.parse(r.data), updatedAt: r.updated_at })) });
+    }
+    if (m === 'POST') {
+      if (!canList('add', parts, me)) return json({ error: 'not_granted' }, 403);
+      const text = await req.text();
+      if (text.length > MAX_DOC) return json({ error: 'too_large' }, 413);
+      const body = JSON.parse(text || '{}');
+      const id = 'g' + Date.now().toString(36) + b64u(crypto.getRandomValues(new Uint8Array(6)));
+      await env.DB.prepare('INSERT INTO docs (collection,id,data,created_by) VALUES (?,?,?,?)').bind(coll, id, JSON.stringify(body), me.uid).run();
+      return json({ ok: true, id });
+    }
+  }
+  return json({ error: 'not_found' }, 404);
+}
+
+async function audit(env, actor, action, collection = null, doc_id = null) {
+  try { await env.DB.prepare('INSERT INTO audit (actor,action,collection,doc_id) VALUES (?,?,?,?)').bind(actor, action, collection, doc_id).run(); } catch (e) {}
+}
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
