@@ -1,6 +1,6 @@
 {
   // ESCN Newport: escnewport.com
-  "name": "escnewport",
+  "name": "escnewport-site",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {
