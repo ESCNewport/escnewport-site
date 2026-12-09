@@ -150,6 +150,9 @@ function canDoc(op, parts, me, existing, body) {
       return false;
     case 'gallery':
       return parts.length === 2 && op === 'get';
+    case 'notify':
+      // "Notify me" sign-ups: anyone can leave their email, only the owner can read the list
+      return parts.length === 2 && op === 'set' && !!body && typeof body.email === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) && body.email.length < 200;
     default:
       return false;
   }
