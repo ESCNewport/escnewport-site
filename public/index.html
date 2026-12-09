@@ -1380,7 +1380,7 @@ function docAct(k){const D=window._doc;if(!D)return;tone('tap');
   if(k==='csv')return saveFile(D.file+'.csv',csvHist());
   if(k==='html')return saveFile(D.file+'.html',`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(D.title)} · ESCN</title><style>body{font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;max-width:720px;margin:40px auto;padding:0 20px;color:#111}pre{white-space:pre-wrap;font:inherit}h1{font:700 13px system-ui;letter-spacing:.14em;color:#0b4a1f;border-bottom:2px solid #0b4a1f;padding-bottom:8px}.docPics{border:1px solid #d8ddd6;border-radius:14px;padding:14px 16px;margin:18px 0;color:#1d211e;break-inside:avoid;page-break-inside:avoid}.dpHead{display:flex;justify-content:space-between;gap:12px;font:600 13px system-ui;margin-bottom:8px}.dpHead span{color:#666;font-weight:500}.dpRow{display:flex;align-items:flex-end;justify-content:space-around;gap:12px}figure{margin:0;text-align:center}figcaption{font:500 11px system-ui;color:#555;margin-top:6px}svg.board{height:300px;width:auto}.dpRail svg{width:300px;height:auto;color:#1d211e}@media print{body{margin:0}}@media (max-width:560px){.dpRow{flex-wrap:wrap}svg.board{height:220px}.dpRail{flex-basis:100%}.dpRail svg{width:100%}}
 </style></head><body><h1>ESCN SURFBOARDS · ${esc(D.title.toUpperCase())}</h1>${(D.pics||'').split(EMB).join(GRIF_D).split(WORD).join(WORD_D)}<pre>${esc(D.text)}</pre></body></html>`);
-  if(k==='mail'){const a=document.createElement('a');a.href='mailto:'+encodeURIComponent(D.to||'')+'?subject='+encodeURIComponent('ESCN '+D.title+(D.o?' '+D.o.no:''))+'&body='+encodeURIComponent(D.text);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();return}
+  if(k==='mail'){const a=document.createElement('a');a.href='mailto:'+encodeURIComponent(D.to||'')+'?cc='+encodeURIComponent(window.ESCN_EMAIL||'info@escnewport.com')+'&subject='+encodeURIComponent('ESCN '+D.title+(D.o?' '+D.o.no:''))+'&body='+encodeURIComponent(D.text);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();return}
   if(k==='share'){if(navigator.share){navigator.share({title:'ESCN '+D.title,text:D.text}).catch(e=>{if(!e||e.name!=='AbortError')copyText(D.text)})}else copyText(D.text);return}
   if(k==='copy')return copyText(D.text);
 }
@@ -5229,9 +5229,9 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 7 · 8:45 AM';
+window.ESCN_BUILD='Dec 8 · 4:20 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
-  VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}</p>`};
+  VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a></p><p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}</p>`};
   try{typeof render==='function'&&render()}catch(e){}})();
 
 /* More Compass Trucker colours, and a different lead colour on each hat so the list doesn't look all green. */
