@@ -20,6 +20,8 @@ const ASSETS = { async fetch(req) { const u = new URL(req.url); let f = path.joi
   return new Response(fs.readFileSync(f), { headers: { 'content-type': f.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' } }); } };
 const env = { DB: D1, CONFIG: KV, ASSETS, ACCESS_TEAM: '', ACCESS_AUD: '', OWNER_EMAILS: '' };
 globalThis.__env = env; globalThis.__sq = sq;
+if (process.env.SEED_OWNER) { const { createHash } = await import('node:crypto');
+  sq.prepare('INSERT INTO owner_links (hash,label,expires_at) VALUES (?,?,?)').run(createHash('sha256').update(process.env.SEED_OWNER).digest('hex'), 'test', Date.now() + 864e5); }
 
 const port = +(process.env.PORT || 8787);
 http.createServer(async (req, res) => {

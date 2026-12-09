@@ -98,9 +98,23 @@ async function verifyAccess(req, env) {
   return claims.email || 'owner';
 }
 
-async function ownerSignIn(req, env) {
-  const who = await verifyAccess(req, env);
-  if (!who) return new Response('Owner sign-in is not set up yet, or this account is not allowed.', { status: 403 });
+// One-time owner links: /owner?k=TOKEN. Only a SHA-256 of the token is stored (table owner_links);
+// each link works once and expires (24 h by default).
+async function useOwnerLink(env, token) {
+  if (!token || token.length < 20 || token.length > 200) return null;
+  const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))))
+    .map(b => b.toString(16).padStart(2, '0')).join('');
+  const row = await env.DB.prepare('SELECT label, expires_at, used_at FROM owner_links WHERE hash=?').bind(h).first();
+  if (!row || row.used_at || row.expires_at < Date.now()) return null;
+  const r = await env.DB.prepare("UPDATE owner_links SET used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE hash=? AND used_at IS NULL").bind(h).run();
+  if (r && r.meta && r.meta.changes === 0) return null;
+  return row.label || 'owner-link';
+}
+
+async function ownerSignIn(req, env, url) {
+  const k = url && url.searchParams.get('k');
+  const who = (k ? await useOwnerLink(env, k) : null) || await verifyAccess(req, env);
+  if (!who) return new Response(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><body style="font:17px -apple-system,system-ui,sans-serif;background:#16302b;color:#f3ead8;padding:40px 24px;text-align:center"><h2>Sign-in link expired</h2><p>This owner link has already been used or has expired. Ask for a new one.</p><p><a href="/" style="color:#e0a458">Back to the shop</a></p>`, { status: 403, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   const { s } = await session(req, env);
   s.owner = true; s.ownerEmail = who; s.ownerExp = Math.floor(Date.now() / 1000) + 30 * DAY;
   await audit(env, who, 'owner-signin');
