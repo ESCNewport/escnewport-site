@@ -1,0 +1,36 @@
+// Quotes: owner sends a quote, customer opens it, orders, reminders, stop link. Fake email service.
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../src/worker.js';
+const sq = new DatabaseSync(':memory:'); sq.exec(fs.readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+const D1 = { prepare(sql) { let a = []; const st = { bind(...x) { a = x; return st; }, async first() { return sq.prepare(sql).get(...a) ?? null; }, async all() { return { results: sq.prepare(sql).all(...a) }; }, async run() { const r = sq.prepare(sql).run(...a); return { meta: { changes: r.changes } }; } }; return st; } };
+const kv = new Map([['session_key', btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))]]); const sent = [];
+const env = { DB: D1, CONFIG: { get: async k => kv.get(k) ?? null, put: async (k, v) => kv.set(k, v) }, EMAIL: { send: async m => { sent.push(m); return { messageId: 'm' + sent.length }; } } };
+const ctx = { waitUntil: () => {} }, tick = () => new Promise(r => setTimeout(r, 30));
+const jar = () => { let c = ''; return async (m, p, body) => { const r = await worker.fetch(new Request('https://escnewport.com' + p, { method: m, redirect: 'manual', headers: Object.assign({ cookie: c }, body ? { 'content-type': 'application/json' } : {}), body: body && JSON.stringify(body) }), env, ctx); const sc = r.headers.get('set-cookie'); if (sc) c = sc.split(';')[0]; return r; }; };
+let fails = 0; const ok = (n, c, g) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' -> ' + JSON.stringify(g))); if (!c) fails++; };
+const C = jar(), O = jar();
+sq.prepare('INSERT INTO owner_links (hash,label,expires_at) VALUES (?,?,?)').run(createHash('sha256').update('owner-token-abcdefghijklmnop').digest('hex'), 'test', Date.now() + 864e5);
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (u, o) => String(u).includes('marine-api.open-meteo.com') ? new Response(JSON.stringify({ daily: { time: ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16'], wave_height_max: [1.2, 2.5, 3.6, 4.1, 2.2, 6.5, 1.0], wave_period_max: [9, 12, 14, 13, 10, 16, 7], wave_direction_dominant: [270, 260, 255, 250, 280, 245, 290] } }), { headers: { 'content-type': 'application/json' } }) : realFetch(u, o);
+const me = await (await C('GET', '/api/me')).json(), other = await (await O('GET', '/api/me')).json();
+const good = { email: 'fan@example.com', boards: [{ id: 'racemosa', name: 'Racemosa', cat: 'Fish & Twins' }, { id: 'strangler', name: 'Strangler', cat: 'Step-ups' }], at: 1 };
+let r = await C('PUT', `/api/doc?p=swell/${me.uid}`, good); ok('sign up for surf report', r.status === 200);
+r = await C('PUT', `/api/doc?p=swell/${other.uid}`, good); ok("can't sign up someone else", r.status === 403);
+r = await C('PUT', `/api/doc?p=swell/${me.uid}`, Object.assign({}, good, { email: 'bad' })); ok('needs a real email', r.status === 403);
+r = await C('GET', '/api/list?p=swell'); ok('visitors cannot list sign-ups', r.status === 403);
+r = await C('GET', '/api/swell-preview'); let j = await r.json(); ok('preview has 7 days', j.days.length === 7 && j.days[2].sec === 14, j);
+sent.length = 0;
+await worker.scheduled({ cron: '17 15 * * 4' }, env, { waitUntil: p => p }); await tick(); await tick();
+ok('weekly report sent', sent.length === 1 && /Surf this week in Newport/.test(sent[0].subject), sent.map(m => m.subject));
+ok('fish gets good days', /Racemosa<\/b>.*good day/.test(sent[0].html), '');
+ok('step-up flagged', /Strangler<\/b>.*(good day|small)/.test(sent[0].html), '');
+ok('has stop link + header', /unsubscribe\?s=/.test(sent[0].html) && sent[0].headers && sent[0].headers['List-Unsubscribe'], '');
+fs.writeFileSync('/tmp/mail_swell.html', sent[0].html);
+const stop = sent[0].html.match(/https:\/\/escnewport\.com(\/unsubscribe\?s=[^"]+)/)[1].replace(/&amp;/g, '&');
+r = await C('POST', stop); ok('stop works', r.status === 200 && !sq.prepare("SELECT 1 FROM docs WHERE collection='swell'").get());
+sent.length = 0; await worker.scheduled({ cron: '21 17 * * *' }, env, { waitUntil: p => p }); await tick();
+ok('daily cron does not send surf report', sent.length === 0);
+
+console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

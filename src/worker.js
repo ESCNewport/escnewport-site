@@ -32,6 +32,7 @@ export default {
   },
   // once a day: one friendly reminder for quotes that haven't been ordered after 5 days
   async scheduled(event, env, ctx) {
+    if (event.cron === SWELL_CRON) return ctx.waitUntil(swellReports(env).catch(e => audit(env, 'system', 'swell-error', 'swell', String(e && e.message || e).slice(0, 200))));
     ctx.waitUntil(quoteReminders(env).catch(e => audit(env, 'system', 'reminder-error', 'requests', String(e && e.message || e).slice(0, 200))));
   },
 };
@@ -177,6 +178,13 @@ function canDoc(op, parts, me, existing, body) {
       if (parts.length !== 2 || !a.endsWith('__' + me.uid)) return false;
       if (op === 'delete' || op === 'get') return true;
       return op === 'set' && !!body && typeof body.item === 'string' && body.item.length < 80 && (body.name == null || (typeof body.name === 'string' && body.name.length < 120)) && Object.keys(body).every(k => ['item', 'name', 'at'].includes(k));
+    case 'swell':
+      // weekly surf report sign-up: one per visitor, only their own
+      if (parts.length !== 2 || a !== me.uid) return false;
+      if (op === 'get' || op === 'delete') return true;
+      return (op === 'set' || op === 'update') && !!body && okEmail(body.email) && Array.isArray(body.boards) && body.boards.length <= 6
+        && body.boards.every(x => x && typeof x.name === 'string' && x.name.length < 60 && typeof x.cat === 'string' && x.cat.length < 40)
+        && Object.keys(body).every(k => ['email', 'boards', 'at'].includes(k));
     case 'notify':
       // "Notify me" sign-ups: anyone can leave their email, only the owner can read the list
       return parts.length === 2 && op === 'set' && !!body && typeof body.email === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) && body.email.length < 200;
@@ -212,6 +220,7 @@ async function route(req, env, url, me) {
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
   if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
   if (url.pathname === '/api/advise' && m === 'POST') return advise(req, env, me);
+  if (url.pathname === '/api/swell-preview' && m === 'GET') return json(await swellWeek(env));
   if (url.pathname === '/api/quote' && m === 'POST') return sendQuote(req, env, me);
   if (url.pathname === '/api/quote-view' && m === 'GET') return quoteView(env, url);
   if (url.pathname === '/api/quote-ordered' && m === 'POST') return quoteOrdered(req, env);
@@ -346,6 +355,8 @@ function page(title, body, status = 200) {
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 }
 async function unsubscribe(req, env, url) {
+  const sw = url.searchParams.get('s');
+  if (sw) return stopSwell(req, env, sw, url.searchParams.get('t') || '');
   const rq = url.searchParams.get('r');
   if (rq) return stopReminders(req, env, rq, url.searchParams.get('t') || '');
   const n = url.searchParams.get('n') || '', t = url.searchParams.get('t') || '';
@@ -638,6 +649,69 @@ Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why
   });
   if (!picks.length) return json({ error: 'no_answer' }, 502);
   return json({ picks, tip: str(out.tip, 300), ask_shop: !!out.ask_shop });
+}
+
+/* ---------------- weekly surf report (opt-in): Newport swell forecast + what it means for your board ---------------- */
+const SWELL_CRON = '17 15 * * 4';   // Thursdays 7:17 AM Pacific (winter time)
+const NEWPORT = { lat: 33.59, lon: -117.89 };
+async function swellWeek(env) {
+  const cached = await env.CONFIG.get('swell_week');
+  if (cached) { const c = JSON.parse(cached); if (Date.now() - c.at < 3 * 3600e3) return c; }
+  const u = `https://marine-api.open-meteo.com/v1/marine?latitude=${NEWPORT.lat}&longitude=${NEWPORT.lon}&daily=wave_height_max,wave_period_max,wave_direction_dominant&timezone=America%2FLos_Angeles&length_unit=imperial&forecast_days=7`;
+  const r = await fetch(u, { headers: { 'user-agent': 'escnewport.com surf report' } });
+  if (!r.ok) throw new Error('forecast ' + r.status);
+  const j = await r.json(), d = j.daily || {};
+  const days = (d.time || []).map((t, i) => ({ date: t, ft: +(d.wave_height_max[i] || 0).toFixed(1), sec: Math.round(d.wave_period_max[i] || 0), dir: Math.round(d.wave_direction_dominant[i] || 0) }));
+  const out = { at: Date.now(), days };
+  await env.CONFIG.put('swell_week', JSON.stringify(out));
+  return out;
+}
+const compass = deg => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((deg % 360) / 45)) % 8];
+// rough sweet spots in feet of swell for each kind of board
+function sweetSpot(cat) {
+  const c = String(cat || '').toLowerCase();
+  if (/long|log|noserid/.test(c)) return [1, 3.5, 'longboard'];
+  if (/mid|egg|funboard|retro/.test(c)) return [1.5, 4, 'mid-length'];
+  if (/grovel|fish|twin|small/.test(c)) return [1.5, 4.5, 'small-wave board'];
+  if (/step|gun|big/.test(c)) return [5, 12, 'step-up'];
+  return [3, 6, 'shortboard'];
+}
+const dayName = s => new Date(s + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+function boardLine(b, days) {
+  const [lo, hi, kind] = sweetSpot(b.cat), good = days.filter(x => x.ft >= lo && x.ft <= hi && x.sec >= 8);
+  if (good.length) { const best = good.slice().sort((a, b2) => b2.sec - a.sec || b2.ft - a.ft)[0]; return `<b>${escH(b.name)}</b> (${kind}, happiest in about ${lo}–${hi} ft): <b>${good.length} good day${good.length > 1 ? 's' : ''}</b> this week. Best bet ${dayName(best.date)}, ${best.ft} ft at ${best.sec} s.`; }
+  const max = Math.max(...days.map(x => x.ft));
+  return `<b>${escH(b.name)}</b> (${kind}, happiest in about ${lo}–${hi} ft): ${max < lo ? 'a little small for it this week. A good week for something with more foam.' : 'bigger than its sweet spot this week. Pick your sessions carefully.'}`;
+}
+async function swellReports(env) {
+  const wk = await swellWeek(env), days = wk.days;
+  if (!days.length) return 0;
+  const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:8px 0 14px">${days.map(x => `<tr><td style="padding:4px 0">${escH(dayName(x.date))}</td><td align="right" style="padding:4px 0"><b>${x.ft} ft</b> · ${x.sec} s · ${compass(x.dir)}</td></tr>`).join('')}</table>`;
+  const { results } = await env.DB.prepare("SELECT id, data FROM docs WHERE collection='swell' LIMIT 1000").all();
+  let n = 0;
+  for (const r of results) {
+    const d = JSON.parse(r.data); if (!okEmail(d.email) || !Array.isArray(d.boards) || !d.boards.length) continue;
+    const stop = `https://escnewport.com/unsubscribe?s=${encodeURIComponent(r.id)}&t=${await sig(env, 'swell:' + r.id)}`;
+    try {
+      await sendMail(env, { to: d.email, subject: `Surf this week in Newport · best ${Math.max(...days.map(x => x.ft))} ft`,
+        headers: { 'List-Unsubscribe': `<${stop}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+        html: shell('Your surf week', `<p>Swell forecast for Newport Beach this week:</p>${table}${d.boards.map(b => `<p>${boardLine(b, days)}</p>`).join('')}<p style="color:#7e7869;font-size:13px">Offshore swell height and period from Open-Meteo. Surf on the beach is often a little different, so check the cams before you paddle out.</p><p style="color:#7e7869;font-size:13px"><a href="${stop}" style="color:#ae8942">Stop surf reports</a></p>`),
+        text: `Newport swell this week:\n${days.map(x => `${dayName(x.date)}: ${x.ft} ft, ${x.sec} s, ${compass(x.dir)}`).join('\n')}\n\nStop: ${stop}` });
+      n++;
+    } catch (e) { await audit(env, 'system', 'email-error', 'swell', String(e && e.message || e).slice(0, 200)); }
+  }
+  await audit(env, 'system', 'swell-sent', 'swell', String(n));
+  return n;
+}
+async function stopSwell(req, env, id, t) {
+  if (!ID_OK.test(id) || t !== await sig(env, 'swell:' + id)) return page('Link not valid', '<p>This link is not complete. Reply to any of our emails and we\'ll stop the surf reports.</p>', 400);
+  if (req.method === 'POST') {
+    await env.DB.prepare("DELETE FROM docs WHERE collection='swell' AND id=?").bind(id).run();
+    await audit(env, 'customer', 'swell-stop', 'swell', id);
+    if ((await req.clone().text().catch(() => '')).includes('List-Unsubscribe=One-Click')) return new Response('ok');
+    return page('Surf reports stopped', '<p>You won’t get the weekly surf report anymore.</p>');
+  }
+  return page('Stop surf reports?', `<p>Stop the weekly Newport surf report?</p><form method="post"><button style="margin-top:6px;width:100%;padding:14px;border:0;border-radius:999px;background:#ae8942;color:#fff;font:600 17px -apple-system,Helvetica,Arial,sans-serif">Stop surf reports</button></form>`);
 }
 
 async function audit(env, actor, action, collection = null, doc_id = null) {
