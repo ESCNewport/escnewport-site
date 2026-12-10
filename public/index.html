@@ -5972,8 +5972,9 @@ ${look('BottomLook', 'bottom.jpg')}
       btn.disabled = true; btn.textContent = 'Thinking like a shaper…'; err.style.display = 'none';
       try {
         const r = await fetch('/api/advise', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rider, catalog: catalog() }) });
-        if (!r.ok) throw new Error(r.status === 429 ? 'That’s a lot of questions today. Try again tomorrow, or send a design to the shop.' : 'The assistant is busy. Try again in a moment.');
-        const j = await r.json();
+        if (r.status === 429) throw new Error('That’s a lot of questions today. Try again tomorrow, or send a design to the shop.');
+        let j = r.ok ? await r.json().catch(() => null) : null;
+        if (!j || !j.picks || !j.picks.length) j = quick(rider);
         body.innerHTML = `<p style="opacity:.8;margin:0 0 10px">Here’s what we’d shape for you:</p>` + j.picks.map((p, n) => {
           const b = BY[p.id], z = p.size != null ? sizes(b)[p.size] : null;
           return `<div style="display:flex;gap:12px;align-items:flex-start;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:12px;margin-bottom:10px">
@@ -5994,6 +5995,14 @@ ${look('BottomLook', 'bottom.jpg')}
       if (i !== '') S.ord[id] = { i: +i }; try { save(); } catch (x) {}
       w.remove(); setTimeout(() => openSheet('detail', id), 30);
     });
+  }
+  // if the AI can't answer, fall back to the shop's own sizing math (same as "Help me pick a board")
+  function quick(R) {
+    const lv = /start|year or two/i.test(R.level) ? 'beg' : /intermediate/i.test(R.level) ? 'int' : 'adv';
+    const t = (R.waves + ' ' + R.wants).toLowerCase(), wave = /overhead|big|heavy|double|steep|powerful/.test(t) ? 'big' : /knee|waist|small|mellow|soft|mushy|small days/.test(t) ? 'small' : 'every';
+    const lb = +R.weight || 170, P = quizPicks(lv, lb, wave);
+    return { picks: P.map((p, n) => ({ id: p.b.id, size: p.i, why: `${n === 0 ? 'Closest match' : 'Also fits'} for ${lb} lb at ${LEVELS[lv].l.toLowerCase()} level in ${WAVES.find(w => w[0] === wave)[1].toLowerCase()} waves: about ${p.z.V.toFixed(1)} liters.` })),
+      tip: 'Sized with the shop’s volume guide. Send your design to ESCN if you want the shaper to fine-tune it.', ask_shop: false };
   }
   window.ESCN_openAdvisor = open;
   // entry card on the Boards page

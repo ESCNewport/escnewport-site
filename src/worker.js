@@ -635,13 +635,14 @@ Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why
   const msgs = [{ role: 'system', content: sys + `\nThe "id" field must be exactly one of: ${catalog.map(c => c.id).join(', ')}. The "size" field is the number i from that board's sizes list.` }, { role: 'user', content: JSON.stringify({ rider, catalog }) }];
   // match a pick to the catalog by id or by name (models sometimes answer with the name)
   const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const findC = p => catalog.find(c => norm(c.id) === norm(p.id)) || catalog.find(c => norm(c.name) === norm(p.id) || norm(c.name) === norm(p.name));
-  const clean = j => (j && Array.isArray(j.picks) ? j.picks : []).map(p => {
+  const findC = p => { const keys = [p.id, p.board, p.model, p.name, p.board_id].filter(Boolean).map(norm); return catalog.find(c => keys.includes(norm(c.id))) || catalog.find(c => keys.includes(norm(c.name))); };
+  const listOf = j => !j ? [] : Array.isArray(j) ? j : Array.isArray(j.picks) ? j.picks : Array.isArray(j.recommendations) ? j.recommendations : Array.isArray(j.boards) ? j.boards : [];
+  const clean = j => listOf(j).map(p => {
     const c = p && findC(p); if (!c) return null;
-    const n = parseInt(p.size, 10), i = Number.isInteger(n) && c.sizes[n] ? n : null;
-    return { id: c.id, size: i, why: str(p.why, 400) };
+    const n = parseInt(p.size != null ? p.size : p.size_index, 10), i = Number.isInteger(n) && c.sizes[n] ? n : null;
+    return { id: c.id, size: i, why: str(p.why || p.reason || '', 400) };
   }).filter(Boolean).filter((p, k, A) => A.findIndex(x => x.id === p.id) === k).slice(0, 3);
-  let out = null, used = '', picks = [];
+  let out = null, used = '', picks = [], diag = [];
   for (const model of AI_MODELS) {
     try {
       const res = await env.AI.run(model, { messages: msgs, max_tokens: 700, temperature: 0.3, response_format: { type: 'json_object' } });
@@ -649,11 +650,12 @@ Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why
       const j = r0 && typeof r0 === 'object' ? r0 : JSON.parse((String(r0 || '').match(/\{[\s\S]*\}/) || ['{}'])[0]);
       const p = clean(j);
       if (p.length) { out = j; used = model; picks = p; break; }
-    } catch (e) { }
+      diag.push(model.split('/').pop().slice(0, 14) + ':' + String(typeof r0 === 'object' ? JSON.stringify(r0) : r0).slice(0, 120));
+    } catch (e) { diag.push(model.split('/').pop().slice(0, 14) + '!' + String(e && e.message || e).slice(0, 90)); }
   }
-  await audit(env, me.uid, 'advise', null, (used || 'failed').slice(0, 60));
+  await audit(env, me.uid, 'advise', null, used ? used.slice(0, 60) : ('failed ' + diag.join(' || ')).slice(0, 480));
   if (!picks.length) return json({ error: 'no_answer' }, 502);
-  return json({ picks, tip: str(out.tip, 300), ask_shop: !!out.ask_shop });
+  return json({ picks, tip: str(out.tip || '', 300), ask_shop: !!out.ask_shop });
 }
 
 /* ---------------- weekly surf report (opt-in): Newport swell forecast + what it means for your board ---------------- */
