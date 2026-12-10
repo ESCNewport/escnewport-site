@@ -67,3 +67,39 @@
     ask(k, () => { pass = true; try { el.click(); } finally { pass = false; } });
   }, true);
 })();
+
+/* Owner: "Notify list" — who signed up for which piece. Opens from the owner line on the Shop page. */
+(function () {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  async function load() {
+    const r = await fetch('/api/list?p=notify&order=at&dir=desc&limit=500', { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('not_owner');
+    return (await r.json()).docs.map(d => d.data);
+  }
+  async function open() {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center';
+    wrap.innerHTML = '<div style="width:100%;max-width:560px;max-height:86vh;overflow:auto;background:#1b2e2a;color:#f3ead8;border-radius:22px 22px 0 0;padding:18px 18px 28px;font:15px/1.45 -apple-system,system-ui,sans-serif"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:19px">Notify list</b><button data-x style="background:transparent;border:1px solid rgba(255,255,255,.3);color:inherit;border-radius:999px;padding:7px 14px;font-size:15px">Done</button></div><div data-body>Loading…</div></div>';
+    wrap.addEventListener('click', e => { if (e.target === wrap || e.target.hasAttribute('data-x')) wrap.remove(); });
+    document.body.appendChild(wrap);
+    const body = wrap.querySelector('[data-body]');
+    try {
+      const rows = await load();
+      if (!rows.length) { body.innerHTML = '<p style="opacity:.8">No sign-ups yet. When visitors tap “Notify me” on a coming-soon piece, they appear here.</p>'; return; }
+      const by = {};
+      rows.forEach(r => { const k = r.name || r.item; (by[k] = by[k] || []).push(r); });
+      const keys = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
+      body.innerHTML = `<p style="opacity:.75;margin:0 0 12px">${rows.length} sign-up${rows.length > 1 ? 's' : ''} across ${keys.length} piece${keys.length > 1 ? 's' : ''}.</p>` + keys.map(k => {
+        const list = by[k], emails = [...new Set(list.map(x => x.email))];
+        const mail = 'mailto:info@escnewport.com?bcc=' + encodeURIComponent(emails.join(',')) + '&subject=' + encodeURIComponent(k + ' is ready at ESCN');
+        return `<div style="border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:12px 14px;margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(k)}</b><span style="opacity:.7">${emails.length}</span></div>
+          <div style="margin:8px 0;opacity:.9">${list.map(x => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="word-break:break-all">${esc(x.email)}</span><span style="opacity:.6;white-space:nowrap">${new Date(x.at).toLocaleDateString()}</span></div>`).join('')}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><a href="${mail}" style="flex:1;text-align:center;padding:10px;border-radius:999px;background:#d9893f;color:#1b1209;font-weight:700;text-decoration:none">Email them</a><button data-copy="${esc(emails.join(', '))}" style="flex:1;padding:10px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font-size:15px">Copy emails</button></div></div>`;
+      }).join('') + '<p style="opacity:.6;font-size:13px">“Email them” opens a message from info@escnewport.com with everyone in BCC, so they can’t see each other’s addresses.</p>';
+      body.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.getAttribute('data-copy')); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copy failed'; } }));
+    } catch (e) { body.innerHTML = '<p>Only the signed-in owner can see this list.</p>'; }
+  }
+  window.ESCN_openNotifyList = open;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-notifylist]'); if (b) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
+})();
