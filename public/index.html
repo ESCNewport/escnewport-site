@@ -5906,15 +5906,42 @@ ${look('BottomLook', 'bottom.jpg')}
     return usdz([['board.usda', new TextEncoder().encode(usda)], ['deck.jpg', D.bytes], ['bottom.jpg', B.bytes]]);
   }
   window.ESCN_buildUSDZ = buildUSDZ;
-  // add an "AR" chip to the 3D design studio's view switcher
+  // AR chip in the 3D studio. Safari only opens AR from a real tap on a ready link, so the model is
+  // built in the background and the chip becomes an <a rel="ar"> pointing at it.
+  const keyOf = id => JSON.stringify([S.cst[id] || {}, S.ord[id] || null]);
+  const ready = {};   // id -> {key, url}
+  async function prep(id, chip) {
+    const k = keyOf(id); if (ready[id] && ready[id].key === k) return ready[id];
+    if (chip) chip.textContent = 'AR…';
+    const blob = await buildUSDZ(id), url = URL.createObjectURL(blob);
+    if (ready[id] && ready[id].url) URL.revokeObjectURL(ready[id].url);
+    ready[id] = { key: k, url, blob };
+    if (chip) { chip.textContent = 'AR'; if (canAR) { chip.href = url + '#allowsContentScaling=0'; } }
+    return ready[id];
+  }
   const addChip = () => {
     document.querySelectorAll('.tz[role=dialog] .tzViews').forEach(v => {
-      if (v.querySelector('[data-arview]')) return;
+      if (v.querySelector('[data-archip]')) return;
       const d = v.closest('.tz'), nm = (d.getAttribute('aria-label') || '').replace(/ design studio$/, '');
       const b = Object.values(BY).find(x => x && x.name === nm); if (!b) return;
-      const c = document.createElement('button'); c.setAttribute('data-arview', b.id); c.setAttribute('aria-label', 'See it life-size in your room (opens the camera)');
-      c.textContent = 'AR'; c.style.cssText = 'font-weight:700;color:#e0b25a';
+      const c = document.createElement(canAR ? 'a' : 'button');
+      c.setAttribute('data-archip', b.id); c.setAttribute('aria-label', 'See it life-size in your room (opens the camera)');
+      if (canAR) { c.rel = 'ar'; c.href = '#'; const im = document.createElement('img'); im.alt = ''; im.style.cssText = 'width:0;height:0;position:absolute'; c.appendChild(im); }
+      c.appendChild(document.createTextNode('AR'));
+      c.style.cssText = 'font-weight:700;color:#e0b25a;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:0 12px';
       v.appendChild(c);
+      setTimeout(() => prep(b.id, c).catch(() => {}), 1200);
+      c.addEventListener('click', async e => {
+        const r = ready[b.id];
+        if (canAR && r && r.key === keyOf(b.id)) { setTimeout(() => island('Point at the floor and move your phone slowly. Pinch or drag to place it.'), 400); return; }   // let Safari open AR
+        e.preventDefault(); e.stopPropagation();
+        island('Building your board in 3D…');
+        try {
+          const x = await prep(b.id, c);
+          if (canAR) island('Ready · tap AR again to see it in your room', 'buy');
+          else { const a = document.createElement('a'); a.href = URL.createObjectURL(x.blob); a.download = `${b.name}-ESCN.usdz`; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); island('Saved a 3D model. Open escnewport.com in Safari on an iPhone to see it in your room.'); }
+        } catch (err) { island('Could not build the 3D view on this device'); }
+      }, true);
     });
   };
   new MutationObserver(addChip).observe(document.documentElement, { childList: true, subtree: true });
