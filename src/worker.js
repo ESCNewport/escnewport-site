@@ -629,10 +629,15 @@ async function advise(req, env, me) {
   if (n && n.c >= 25) return json({ error: 'too_many' }, 429);
   const r = b.rider || {}, cat = Array.isArray(b.catalog) ? b.catalog.slice(0, 40) : [];
   const rider = { weight_lb: +r.weight || null, height: str(r.height, 20), level: str(r.level, 30), waves: str(r.waves, 300), boards_now: str(r.now, 300), wants: str(r.wants, 600) };
-  const catalog = cat.map(c => ({ id: str(c.id, 30), name: str(c.name, 40), type: str(c.type, 40), category: str(c.cat, 40), fins: str(c.fins, 20), about: str(c.blurb, 260), sizes: (Array.isArray(c.sizes) ? c.sizes.slice(0, 10) : []).map((z, i) => ({ i, size: str(z.d, 30), liters: +z.V || 0 })) }));
+  const catalog = cat.map(c => ({ id: str(c.id, 30), name: str(c.name, 40), type: str(c.type, 40), category: str(c.cat, 40), fins: str(c.fins, 20), about: str(c.blurb, 140), sizes: (Array.isArray(c.sizes) ? c.sizes.slice(0, 10) : []).map((z, i) => ({ i, size: str(z.d, 30), liters: +z.V || 0 })) }));
   const sys = `You are the shaper's assistant for ESCN Surfboards in Newport Beach, California. Recommend boards ONLY from the catalog JSON.
 Use sound surfboard sizing: volume guide in liters ≈ weight in kg × (beginner 0.65–0.9, novice 0.5–0.6, intermediate 0.42–0.48, advanced 0.36–0.42, expert 0.33–0.37); add volume for small or mushy waves, older or less-fit riders and cold water; less for steep or powerful waves. Longboards and mid-lengths suit beginners and small waves; fish and twins suit small-to-medium waves and fun; shortboards suit good waves and advanced surfers; step-ups and guns suit big waves.
-Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why":"<2 short sentences, friendly, specific to this rider>"}],"tip":"<one short practical tip>","ask_shop":<true if the rider's needs are unusual and the shaper should weigh in>}. Give 1 to 3 picks, best first. Never invent models, sizes or prices. Reply with the JSON object only: double quotes, no markdown, no other text.`;
+Answer in exactly this plain-text format, one item per line, nothing else:
+PICK|<catalog id>|<size number i>|<why: two short friendly sentences for this rider>
+(1 to 3 PICK lines, best first)
+TIP|<one short practical tip>
+SHOP|<yes if the rider's needs are unusual and the shaper should weigh in, otherwise no>
+Never invent models, sizes or prices.`;
   const msgs = [{ role: 'system', content: sys + `\nThe "id" field must be exactly one of: ${catalog.map(c => c.id).join(', ')}. The "size" field is the number i from that board's sizes list.` }, { role: 'user', content: JSON.stringify({ rider, catalog }) }];
   // match a pick to the catalog by id or by name (models sometimes answer with the name)
   const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -646,9 +651,22 @@ Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why
   let out = null, used = '', picks = [], diag = [];
   for (const model of AI_MODELS) {
     try {
-      const res = await env.AI.run(model, { messages: msgs, max_tokens: 450, temperature: 0.2 });
+      const res = await env.AI.run(model, { messages: msgs, max_tokens: 380, temperature: 0.2 });
       const r0 = res && (res.response !== undefined ? res.response : res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content);
-      const j = r0 && typeof r0 === 'object' ? r0 : JSON.parse((String(r0 || '').match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      let j;
+      if (r0 && typeof r0 === 'object') j = r0;
+      else {
+        // plain-text lines (JSON from these models kept breaking on inch marks and quotes)
+        const lines = String(r0 || '').split(/\r?\n/).map(l => l.trim().replace(/^[-*\d.\s]+(?=PICK|TIP|SHOP)/i, ''));
+        j = { picks: [], tip: '', ask_shop: false };
+        for (const l of lines) {
+          const p = l.split('|').map(x => x.trim());
+          if (/^PICK$/i.test(p[0]) && p[1]) j.picks.push({ id: p[1], size: p[2], why: p.slice(3).join(' | ') });
+          else if (/^TIP$/i.test(p[0])) j.tip = p.slice(1).join(' | ');
+          else if (/^SHOP$/i.test(p[0])) j.ask_shop = /^y/i.test(p[1] || '');
+        }
+        if (!j.picks.length) { try { j = JSON.parse((String(r0 || '').match(/\{[\s\S]*\}/) || ['{}'])[0]); } catch (e) { } }
+      }
       const p = clean(j);
       if (p.length) { out = j; used = model; picks = p; break; }
       diag.push(model.split('/').pop().slice(0, 14) + ':' + String(typeof r0 === 'object' ? JSON.stringify(r0) : r0).slice(0, 120));

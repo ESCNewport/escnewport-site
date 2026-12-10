@@ -24,4 +24,7 @@ delete env.AI; r = await C('POST', '/api/advise', { rider: {}, catalog }); ok('n
 env.AI = { run: async (m) => m.includes('glm') ? { response: 'not json' } : { response: { picks: [{ id: 'Racemosa', size: '1', why: 'By name.' }] } } };
 r = await C('POST', '/api/advise', { rider: { weight: 175 }, catalog }); j = await r.json();
 ok('name answers matched, falls through bad model', r.status === 200 && j.picks[0].id === 'racemosa' && j.picks[0].size === 1, j);
+env.AI = { run: async () => ({ response: 'Sure!\nPICK|elastica|1|Loads of foam for 5\'6" days. Easy to paddle.\nPICK|Racemosa|2|A fast twin, "really" fun.\nTIP|Wax up early.\nSHOP|no' }) };
+r = await C('POST', '/api/advise', { rider: { weight: 175 }, catalog }); j = await r.json();
+ok('plain-text lines parsed', r.status === 200 && j.picks.length === 2 && j.picks[0].size === 1 && j.picks[1].id === 'racemosa' && j.tip === 'Wax up early.', j);
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
