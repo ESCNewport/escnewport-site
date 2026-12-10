@@ -5229,7 +5229,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 9 · 9:20 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 9 · 9:25 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a></p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
@@ -5460,6 +5460,9 @@ window.RELEASE_WIN=window.RELEASE_WIN||{};          // e.g. {'cb-genesis':{start
     } catch (e) { body.innerHTML = '<p>Only the signed-in owner can see this list.</p>'; }
   }
   window.ESCN_openNotifyList = open;
+  // direct link: escnewport.com/#notify opens the list (owner only)
+  const tryHash = () => { if (location.hash === '#notify') fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json()).then(m => { if (m && m.owner) open(); else alert('Sign in as the owner first to see the Notify list.'); }).catch(() => {}); };
+  window.addEventListener('hashchange', tryHash); setTimeout(tryHash, 1500);
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-notifylist]'); if (b) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
 })();
 

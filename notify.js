@@ -101,5 +101,8 @@
     } catch (e) { body.innerHTML = '<p>Only the signed-in owner can see this list.</p>'; }
   }
   window.ESCN_openNotifyList = open;
+  // direct link: escnewport.com/#notify opens the list (owner only)
+  const tryHash = () => { if (location.hash === '#notify') fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json()).then(m => { if (m && m.owner) open(); else alert('Sign in as the owner first to see the Notify list.'); }).catch(() => {}); };
+  window.addEventListener('hashchange', tryHash); setTimeout(tryHash, 1500);
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-notifylist]'); if (b) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
 })();
