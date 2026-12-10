@@ -1,0 +1,45 @@
+// Quotes: owner sends a quote, customer opens it, orders, reminders, stop link. Fake email service.
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../src/worker.js';
+const sq = new DatabaseSync(':memory:'); sq.exec(fs.readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+const D1 = { prepare(sql) { let a = []; const st = { bind(...x) { a = x; return st; }, async first() { return sq.prepare(sql).get(...a) ?? null; }, async all() { return { results: sq.prepare(sql).all(...a) }; }, async run() { const r = sq.prepare(sql).run(...a); return { meta: { changes: r.changes } }; } }; return st; } };
+const kv = new Map([['session_key', btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))]]); const sent = [];
+const env = { DB: D1, CONFIG: { get: async k => kv.get(k) ?? null, put: async (k, v) => kv.set(k, v) }, EMAIL: { send: async m => { sent.push(m); return { messageId: 'm' + sent.length }; } } };
+const ctx = { waitUntil: () => {} }, tick = () => new Promise(r => setTimeout(r, 30));
+const jar = () => { let c = ''; return async (m, p, body) => { const r = await worker.fetch(new Request('https://escnewport.com' + p, { method: m, redirect: 'manual', headers: Object.assign({ cookie: c }, body ? { 'content-type': 'application/json' } : {}), body: body && JSON.stringify(body) }), env, ctx); const sc = r.headers.get('set-cookie'); if (sc) c = sc.split(';')[0]; return r; }; };
+let fails = 0; const ok = (n, c, g) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' -> ' + JSON.stringify(g))); if (!c) fails++; };
+const C = jar(), O = jar();
+sq.prepare('INSERT INTO owner_links (hash,label,expires_at) VALUES (?,?,?)').run(createHash('sha256').update('owner-token-abcdefghijklmnop').digest('hex'), 'test', Date.now() + 864e5);
+let r = await O('GET', '/owner?k=owner-token-abcdefghijklmnop'); ok('owner signs in', r.status === 302);
+r = await C('POST', '/api/design-request', { name: 'Koa Fan', email: 'fan@example.com', note: 'Dog name', design: 'Racemosa · summer', model: 'Racemosa', spec: 'x', code: 'DABC123' });
+const { id } = await r.json(); await tick(); sent.length = 0;
+r = await C('POST', '/api/quote', { id, price: 1850 }); ok('customer cannot send quotes', r.status === 403);
+r = await O('POST', '/api/quote', { id, price: 1850, note: 'Gold leaf name included.' }); ok('owner sends quote', r.status === 200, await r.text());
+const q = sent[0]; ok('quote email to customer', q && q.to === 'fan@example.com' && /Your ESCN quote: Racemosa · summer · \$1,850/.test(q.subject), q && q.subject);
+const links = [...q.html.matchAll(/href="(https:\/\/escnewport\.com\/\?q=[^"]+)"/g)].map(m => m[1]);
+ok('three pay buttons', links.length === 3 && /pay=dep/.test(links[0]) && /pay=full/.test(links[1]) && /pay=mo/.test(links[2]), links);
+ok('totals shown', q.html.includes('$1,935') && q.html.includes('Reserve · $250 today') && q.html.includes('$1,685'), '');
+const u = new URL(links[0]);
+r = await C('GET', `/api/quote-view?q=${u.searchParams.get('q')}&t=${u.searchParams.get('t')}`); let j = await r.json();
+ok('quote opens', r.status === 200 && j.price === 1850 && j.code === 'DABC123', j);
+r = await C('GET', `/api/quote-view?q=${id}&t=AAAAAAAAAAAAAAAAAAAAAAAA`); ok('forged quote link refused', r.status === 404);
+// reminder: not yet (fresh)
+let n = await worker.scheduled({}, env, { waitUntil: p => p }); await tick();
+const before = sent.length;
+sq.prepare("UPDATE docs SET data=json_set(data,'$.quote.sentAt',?) WHERE id=?").run(Date.now() - 6 * 864e5, id);
+await worker.scheduled({}, env, { waitUntil: p => p }); await tick(); await tick();
+ok('one reminder after 5 days', sent.length === before + 1 && /still waiting/.test(sent[sent.length - 1].subject), sent.map(m => m.subject));
+await worker.scheduled({}, env, { waitUntil: p => p }); await tick();
+ok('never a second reminder', sent.length === before + 1);
+const stop = sent[sent.length - 1].html.match(/https:\/\/escnewport\.com\/unsubscribe\?r=[^"]+/)[0].replace('https://escnewport.com', '');
+r = await C('GET', stop); ok('stop page', r.status === 200);
+r = await C('POST', stop); ok('stop reminders', r.status === 200 && JSON.parse(sq.prepare("SELECT data FROM docs WHERE id=?").get(id).data).noRemind);
+// order
+sent.length = 0;
+r = await C('POST', '/api/quote-ordered', { q: id, t: u.searchParams.get('t'), pay: 'dep', no: '261210-1001-AB' }); await tick();
+ok('order marks request and alerts shop', r.status === 200 && sent.length === 1 && /Quote accepted/.test(sent[0].subject), sent.map(m => m.subject));
+r = await C('POST', '/api/quote-ordered', { q: id, t: 'bad' }); ok('order needs valid link', r.status === 404);
+fs.writeFileSync('/tmp/mail_quote.html', q.html);
+console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

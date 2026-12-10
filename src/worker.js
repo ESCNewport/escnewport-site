@@ -29,6 +29,10 @@ export default {
       return json({ error: 'server', message: String(e && e.message || e) }, 500);
     }
   },
+  // once a day: one friendly reminder for quotes that haven't been ordered after 5 days
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(quoteReminders(env).catch(e => audit(env, 'system', 'reminder-error', 'requests', String(e && e.message || e).slice(0, 200))));
+  },
 };
 
 /* ---------------- sessions ---------------- */
@@ -206,6 +210,9 @@ async function route(req, env, url, me) {
   const m = req.method;
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
   if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
+  if (url.pathname === '/api/quote' && m === 'POST') return sendQuote(req, env, me);
+  if (url.pathname === '/api/quote-view' && m === 'GET') return quoteView(env, url);
+  if (url.pathname === '/api/quote-ordered' && m === 'POST') return quoteOrdered(req, env);
   if (url.pathname === '/api/likes' && m === 'GET') {
     // owner only: how many people like each piece (no names or emails are kept)
     if (!me.owner) return json({ error: 'not_granted' }, 403);
@@ -327,6 +334,8 @@ function page(title, body, status = 200) {
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 }
 async function unsubscribe(req, env, url) {
+  const rq = url.searchParams.get('r');
+  if (rq) return stopReminders(req, env, rq, url.searchParams.get('t') || '');
   const n = url.searchParams.get('n') || '', t = url.searchParams.get('t') || '';
   if (!ID_OK.test(n) || t !== await unsubSig(env, n)) return page('Link not valid', '<p>This unsubscribe link is not complete. Reply to any of our emails and we\'ll take you off the list.</p>', 400);
   const row = await env.DB.prepare("SELECT data FROM docs WHERE collection='notify' AND id=?").bind(n).first();
@@ -426,6 +435,104 @@ async function designEmails(env, id, d) {
     text: `Thanks. Your ${d.design} is with the ESCN shop in Newport Beach.\n\n${d.note ? 'Your notes:\n' + d.note + '\n\n' : ''}We'll reply to this email with any questions and a quote. Nothing is charged until you decide to order.\n\nESCN Surfboards · escnewport.com`,
   });
   await audit(env, 'system', 'email-sent', 'requests', id);
+}
+
+/* ---------------- quotes: the owner prices a design request; the customer gets buttons to order ---------------- */
+async function sig(env, what) {
+  const b = await crypto.subtle.sign('HMAC', await key(env), new TextEncoder().encode(what));
+  return b64u(b).slice(0, 24);
+}
+const SHIP_BOARD = 85, DEPOSIT = 250;
+function monthly(t) { const dn = Math.round(t * 0.2), A = t - dn, r = 9.99 / 1200, n = 12; return { dn, m: A * r / (1 - Math.pow(1 + r, -n)) }; }
+const usd = n => '$' + Math.round(n).toLocaleString('en-US');
+async function getReq(env, id) {
+  if (!ID_OK.test(String(id || ''))) return null;
+  const row = await env.DB.prepare("SELECT data FROM docs WHERE collection='requests' AND id=?").bind(id).first();
+  return row ? JSON.parse(row.data) : null;
+}
+async function putReq(env, id, d) {
+  await env.DB.prepare("UPDATE docs SET data=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE collection='requests' AND id=?").bind(JSON.stringify(d), id).run();
+}
+async function quoteButtons(env, id, d) {
+  const t = await sig(env, 'quote:' + id), total = d.quote.price + SHIP_BOARD, mo = monthly(total);
+  const link = p => `https://escnewport.com/?q=${id}&t=${t}&pay=${p}`;
+  const b = (href, label, sub, main) => `<tr><td style="padding:0 0 10px"><a href="${href}" style="display:block;text-align:center;padding:14px 16px;border-radius:999px;text-decoration:none;font-weight:700;font-size:17px;${main ? 'background:#ae8942;color:#fff' : 'background:#fff;color:#50493a;border:1px solid #c3d4cf'}">${label}<br><span style="font-weight:400;font-size:13px;${main ? 'color:#fff' : 'color:#7e7869'}">${sub}</span></a></td></tr>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 6px">
+    ${b(link('dep'), `Reserve · ${usd(DEPOSIT)} today`, `Balance ${usd(total - DEPOSIT)} when your board is ready`, true)}
+    ${b(link('full'), `Pay in full · ${usd(total)}`, 'Board and shipping', false)}
+    ${b(link('mo'), `Monthly · about ${usd(mo.m)}/mo`, `${usd(mo.dn)} down, 12 months (estimate)`, false)}</table>`;
+}
+async function quoteEmail(env, id, d, reminder) {
+  const pic = d.img ? `<p style="margin:14px 0"><img src="https://escnewport.com/d/${id}.jpg" alt="${escH(d.design)}" width="460" style="width:100%;max-width:460px;height:auto;border-radius:12px;display:block"></p>` : '';
+  const first = d.name ? escH(d.name.split(' ')[0].replace(/\.+$/, '')) : '';
+  const head = reminder
+    ? `<p>Hi${first ? ' ' + first : ''}, your <b>${escH(d.design)}</b> is still waiting for you. Reserve it for ${usd(DEPOSIT)} to hold your place in the shaping queue, or reply with any questions.</p>`
+    : `<p>Hi${first ? ' ' + first : ''}, thanks for sending your <b>${escH(d.design)}</b>. Here's your price.</p>`;
+  const note = d.quote.note ? `<p style="white-space:pre-wrap;background:#e9f4f0;border-radius:12px;padding:12px 14px">${escH(d.quote.note)}</p>` : '';
+  const price = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0;font-size:16px"><tr><td>Your board${d.model ? ' · ' + escH(d.model) : ''}</td><td align="right"><b>${usd(d.quote.price)}</b></td></tr><tr><td style="color:#7e7869">Shipping &amp; freight</td><td align="right" style="color:#7e7869">${usd(SHIP_BOARD)}</td></tr><tr><td style="padding-top:6px;border-top:1px solid #c3d4cf"><b>Total</b></td><td align="right" style="padding-top:6px;border-top:1px solid #c3d4cf"><b>${usd(d.quote.price + SHIP_BOARD)}</b></td></tr></table>`;
+  const stop = reminder ? `<p style="color:#7e7869;font-size:13px">Not for you right now? <a href="https://escnewport.com/unsubscribe?r=${id}&t=${await sig(env, 'stop:' + id)}" style="color:#ae8942">Stop reminders</a>. This is the only reminder we send.</p>` : '';
+  await sendMail(env, {
+    to: d.email,
+    subject: reminder ? `Your ${d.design} is still waiting` : `Your ESCN quote: ${d.design} · ${usd(d.quote.price)}`,
+    html: shell(reminder ? 'Still thinking it over?' : 'Your quote', `${head}${pic}${note}${price}${await quoteButtons(env, id, d)}<p style="color:#7e7869;font-size:14px">Each button opens your exact design in the bag with that payment option ready. Custom boards take 4–8 weeks. The deposit is fully refundable until shaping starts. Questions? Just reply to this email.</p>${stop}`),
+    text: `${reminder ? 'Your ' + d.design + ' is still waiting.' : 'Your ESCN quote for ' + d.design + '.'}\n\nBoard: ${usd(d.quote.price)}\nShipping: ${usd(SHIP_BOARD)}\nTotal: ${usd(d.quote.price + SHIP_BOARD)}\n${d.quote.note ? '\n' + d.quote.note + '\n' : ''}\nReserve for ${usd(DEPOSIT)}: https://escnewport.com/?q=${id}&t=${await sig(env, 'quote:' + id)}&pay=dep\n\nQuestions? Reply to this email.`,
+  });
+}
+async function sendQuote(req, env, me) {
+  if (!me.owner) return json({ error: 'not_granted' }, 403);
+  const b = await req.json().catch(() => ({}));
+  const d = await getReq(env, b.id); if (!d) return json({ error: 'not_found' }, 404);
+  const price = Math.round(+b.price);
+  if (!(price >= 50 && price <= 100000)) return json({ error: 'price' }, 400);
+  d.quote = { price, note: str(b.note, 2000), sentAt: Date.now() };
+  delete d.reminded;
+  await putReq(env, b.id, d);
+  await quoteEmail(env, b.id, d, false);
+  await audit(env, 'owner', 'quote-sent', 'requests', b.id);
+  return json({ ok: true, quote: d.quote });
+}
+async function quoteView(env, url) {
+  const id = url.searchParams.get('q') || '', t = url.searchParams.get('t') || '';
+  const d = await getReq(env, id);
+  if (!d || !d.quote || t !== await sig(env, 'quote:' + id)) return json({ error: 'not_found' }, 404);
+  return json({ id, design: d.design, model: d.model, code: d.code, price: d.quote.price, note: d.quote.note || '', ordered: !!d.ordered });
+}
+async function quoteOrdered(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const d = await getReq(env, b.q);
+  if (!d || !d.quote || b.t !== await sig(env, 'quote:' + b.q)) return json({ error: 'not_found' }, 404);
+  if (!d.ordered) {
+    d.ordered = { at: Date.now(), pay: str(b.pay, 20), no: str(b.no, 40) };
+    await putReq(env, b.q, d);
+    await audit(env, 'customer', 'quote-ordered', 'requests', b.q);
+    const job = sendMail(env, { to: SHOP.email, replyTo: d.email, subject: `Quote accepted: ${d.design} · ${usd(d.quote.price)}`,
+      html: shell('Quote accepted', `<p><b>${escH(d.name || d.email)}</b> ordered their <b>${escH(d.design)}</b> at your quote of <b>${usd(d.quote.price)}</b>${d.ordered.pay ? ' · ' + escH({ dep: 'Reserve with deposit', full: 'Pay in full', mo: 'Monthly' }[d.ordered.pay] || d.ordered.pay) : ''}${d.ordered.no ? ' · order SO-' + escH(d.ordered.no) : ''}.</p><p><a href="https://escnewport.com/#designs" style="color:#ae8942">Design requests</a></p>`),
+      text: `${d.name || d.email} ordered ${d.design} at ${usd(d.quote.price)}.` }).catch(() => {});
+    if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job;
+  }
+  return json({ ok: true });
+}
+async function stopReminders(req, env, id, t) {
+  const d = await getReq(env, id);
+  if (!d || t !== await sig(env, 'stop:' + id)) return page('Link not valid', '<p>This link is not complete. Reply to any of our emails and we\'ll stop reminders.</p>', 400);
+  if (req.method === 'POST') {
+    d.noRemind = Date.now(); await putReq(env, id, d); await audit(env, 'customer', 'stop-reminders', 'requests', id);
+    return page('No more reminders', `<p>We won't send more reminders about your <b>${escH(d.design)}</b>. Your quote still works whenever you're ready.</p>`);
+  }
+  return page('Stop reminders?', `<p>Stop reminder emails about your <b>${escH(d.design)}</b>?</p><form method="post"><button style="margin-top:6px;width:100%;padding:14px;border:0;border-radius:999px;background:#ae8942;color:#fff;font:600 17px -apple-system,Helvetica,Arial,sans-serif">Stop reminders</button></form>`);
+}
+async function quoteReminders(env) {
+  const cutoff = Date.now() - 5 * DAY * 1000;
+  const { results } = await env.DB.prepare(`SELECT id, data FROM docs WHERE collection='requests'
+    AND json_extract(data,'$.quote.sentAt') < ? AND json_extract(data,'$.ordered') IS NULL
+    AND json_extract(data,'$.reminded') IS NULL AND json_extract(data,'$.noRemind') IS NULL LIMIT 50`).bind(cutoff).all();
+  for (const r of results) {
+    const d = JSON.parse(r.data);
+    d.reminded = Date.now(); await putReq(env, r.id, d);           // mark first so a failure never sends twice
+    try { await quoteEmail(env, r.id, d, true); await audit(env, 'system', 'reminder-sent', 'requests', r.id); }
+    catch (e) { await audit(env, 'system', 'email-error', 'requests', String(e && e.message || e).slice(0, 200)); }
+  }
+  return results.length;
 }
 
 async function audit(env, actor, action, collection = null, doc_id = null) {

@@ -18,7 +18,7 @@ const pub = path.resolve(new URL('../public', import.meta.url).pathname);
 const ASSETS = { async fetch(req) { const u = new URL(req.url); let f = path.join(pub, u.pathname === '/' ? 'index.html' : u.pathname);
   if (!f.startsWith(pub) || !fs.existsSync(f)) return new Response('not found', { status: 404 });
   return new Response(fs.readFileSync(f), { headers: { 'content-type': f.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream' } }); } };
-const env = { DB: D1, CONFIG: KV, ASSETS, ACCESS_TEAM: '', ACCESS_AUD: '', OWNER_EMAILS: '' };
+const env = { DB: D1, CONFIG: KV, ASSETS, ACCESS_TEAM: '', ACCESS_AUD: '', OWNER_EMAILS: '', EMAIL: { send: async m => { const f = '/tmp/dev-mail.json'; let a = []; try { a = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {} a.push(m); fs.writeFileSync(f, JSON.stringify(a)); return { messageId: 'dev' }; } } };
 globalThis.__env = env; globalThis.__sq = sq;
 if (process.env.SEED_OWNER) { const { createHash } = await import('node:crypto');
   sq.prepare('INSERT INTO owner_links (hash,label,expires_at) VALUES (?,?,?)').run(createHash('sha256').update(process.env.SEED_OWNER).digest('hex'), 'test', Date.now() + 864e5); }
