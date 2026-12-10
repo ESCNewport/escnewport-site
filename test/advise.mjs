@@ -21,4 +21,7 @@ ok('bad size index cleared', j.picks[0].id === 'elastica' && j.picks[0].size ===
 env.AI = { run: async () => { throw new Error('down'); } };
 r = await C('POST', '/api/advise', { rider: {}, catalog }); ok('AI down handled', r.status === 502);
 delete env.AI; r = await C('POST', '/api/advise', { rider: {}, catalog }); ok('no AI binding handled', r.status === 503);
+env.AI = { run: async (m) => m.includes('glm') ? { response: 'not json' } : { response: { picks: [{ id: 'Racemosa', size: '1', why: 'By name.' }] } } };
+r = await C('POST', '/api/advise', { rider: { weight: 175 }, catalog }); j = await r.json();
+ok('name answers matched, falls through bad model', r.status === 200 && j.picks[0].id === 'racemosa' && j.picks[0].size === 1, j);
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

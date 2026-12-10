@@ -632,23 +632,26 @@ async function advise(req, env, me) {
   const sys = `You are the shaper's assistant for ESCN Surfboards in Newport Beach, California. Recommend boards ONLY from the catalog JSON.
 Use sound surfboard sizing: volume guide in liters ≈ weight in kg × (beginner 0.65–0.9, novice 0.5–0.6, intermediate 0.42–0.48, advanced 0.36–0.42, expert 0.33–0.37); add volume for small or mushy waves, older or less-fit riders and cold water; less for steep or powerful waves. Longboards and mid-lengths suit beginners and small waves; fish and twins suit small-to-medium waves and fun; shortboards suit good waves and advanced surfers; step-ups and guns suit big waves.
 Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why":"<2 short sentences, friendly, specific to this rider>"}],"tip":"<one short practical tip>","ask_shop":<true if the rider's needs are unusual and the shaper should weigh in>}. Give 1 to 3 picks, best first. Never invent models, sizes or prices.`;
-  const msgs = [{ role: 'system', content: sys }, { role: 'user', content: JSON.stringify({ rider, catalog }) }];
-  let out = null, used = '';
+  const msgs = [{ role: 'system', content: sys + `\nThe "id" field must be exactly one of: ${catalog.map(c => c.id).join(', ')}. The "size" field is the number i from that board's sizes list.` }, { role: 'user', content: JSON.stringify({ rider, catalog }) }];
+  // match a pick to the catalog by id or by name (models sometimes answer with the name)
+  const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const findC = p => catalog.find(c => norm(c.id) === norm(p.id)) || catalog.find(c => norm(c.name) === norm(p.id) || norm(c.name) === norm(p.name));
+  const clean = j => (j && Array.isArray(j.picks) ? j.picks : []).map(p => {
+    const c = p && findC(p); if (!c) return null;
+    const n = parseInt(p.size, 10), i = Number.isInteger(n) && c.sizes[n] ? n : null;
+    return { id: c.id, size: i, why: str(p.why, 400) };
+  }).filter(Boolean).filter((p, k, A) => A.findIndex(x => x.id === p.id) === k).slice(0, 3);
+  let out = null, used = '', picks = [];
   for (const model of AI_MODELS) {
     try {
       const res = await env.AI.run(model, { messages: msgs, max_tokens: 700, temperature: 0.3, response_format: { type: 'json_object' } });
-      const raw = typeof res.response === 'string' ? res.response : res.response ? JSON.stringify(res.response) : (res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content) || '';
-      const j = typeof res.response === 'object' && res.response ? res.response : JSON.parse((raw.match(/\{[\s\S]*\}/) || ['{}'])[0]);
-      if (j && Array.isArray(j.picks) && j.picks.length) { out = j; used = model; break; }
+      const r0 = res && (res.response !== undefined ? res.response : res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content);
+      const j = r0 && typeof r0 === 'object' ? r0 : JSON.parse((String(r0 || '').match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      const p = clean(j);
+      if (p.length) { out = j; used = model; picks = p; break; }
     } catch (e) { }
   }
-  await audit(env, me.uid, 'advise', null, used || 'failed');
-  if (!out) return json({ error: 'no_answer' }, 502);
-  const ids = new Set(catalog.map(c => c.id));
-  const picks = out.picks.filter(p => p && ids.has(p.id)).slice(0, 3).map(p => {
-    const c = catalog.find(x => x.id === p.id), i = Number.isInteger(+p.size) && c.sizes[+p.size] ? +p.size : null;
-    return { id: p.id, size: i, why: str(p.why, 400) };
-  });
+  await audit(env, me.uid, 'advise', null, (used || 'failed').slice(0, 60));
   if (!picks.length) return json({ error: 'no_answer' }, 502);
   return json({ picks, tip: str(out.tip, 300), ask_shop: !!out.ask_shop });
 }
