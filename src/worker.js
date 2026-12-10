@@ -619,7 +619,8 @@ async function balanceEmail(env, o) {
 }
 
 /* ---------------- AI shaper's assistant: rider info + this site's catalog -> a model and size ---------------- */
-const AI_MODELS = ['@cf/zai-org/glm-5.3-flash', '@cf/qwen/qwen3.8-27b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+// glm-5.3-flash was retired Nov 2026; qwen3.8 is a slow reasoning model that returned nothing; llama's JSON mode garbled quotes
+const AI_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fast'];
 async function advise(req, env, me) {
   if (!env.AI) return json({ error: 'not_configured' }, 503);
   const text = await req.text(); if (text.length > 60000) return json({ error: 'too_large' }, 413);
@@ -631,7 +632,7 @@ async function advise(req, env, me) {
   const catalog = cat.map(c => ({ id: str(c.id, 30), name: str(c.name, 40), type: str(c.type, 40), category: str(c.cat, 40), fins: str(c.fins, 20), about: str(c.blurb, 260), sizes: (Array.isArray(c.sizes) ? c.sizes.slice(0, 10) : []).map((z, i) => ({ i, size: str(z.d, 30), liters: +z.V || 0 })) }));
   const sys = `You are the shaper's assistant for ESCN Surfboards in Newport Beach, California. Recommend boards ONLY from the catalog JSON.
 Use sound surfboard sizing: volume guide in liters ≈ weight in kg × (beginner 0.65–0.9, novice 0.5–0.6, intermediate 0.42–0.48, advanced 0.36–0.42, expert 0.33–0.37); add volume for small or mushy waves, older or less-fit riders and cold water; less for steep or powerful waves. Longboards and mid-lengths suit beginners and small waves; fish and twins suit small-to-medium waves and fun; shortboards suit good waves and advanced surfers; step-ups and guns suit big waves.
-Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why":"<2 short sentences, friendly, specific to this rider>"}],"tip":"<one short practical tip>","ask_shop":<true if the rider's needs are unusual and the shaper should weigh in>}. Give 1 to 3 picks, best first. Never invent models, sizes or prices.`;
+Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why":"<2 short sentences, friendly, specific to this rider>"}],"tip":"<one short practical tip>","ask_shop":<true if the rider's needs are unusual and the shaper should weigh in>}. Give 1 to 3 picks, best first. Never invent models, sizes or prices. Reply with the JSON object only: double quotes, no markdown, no other text.`;
   const msgs = [{ role: 'system', content: sys + `\nThe "id" field must be exactly one of: ${catalog.map(c => c.id).join(', ')}. The "size" field is the number i from that board's sizes list.` }, { role: 'user', content: JSON.stringify({ rider, catalog }) }];
   // match a pick to the catalog by id or by name (models sometimes answer with the name)
   const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -645,7 +646,7 @@ Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why
   let out = null, used = '', picks = [], diag = [];
   for (const model of AI_MODELS) {
     try {
-      const res = await env.AI.run(model, { messages: msgs, max_tokens: 700, temperature: 0.3, response_format: { type: 'json_object' } });
+      const res = await env.AI.run(model, { messages: msgs, max_tokens: 450, temperature: 0.2 });
       const r0 = res && (res.response !== undefined ? res.response : res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content);
       const j = r0 && typeof r0 === 'object' ? r0 : JSON.parse((String(r0 || '').match(/\{[\s\S]*\}/) || ['{}'])[0]);
       const p = clean(j);

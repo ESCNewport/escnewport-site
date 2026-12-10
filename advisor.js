@@ -28,24 +28,37 @@
       w.querySelectorAll('[data-f]').forEach(i => rider[i.getAttribute('data-f')] = i.value.trim());
       if (!rider.weight && !rider.wants) { err.textContent = 'Add at least your weight and what you want.'; err.style.display = 'block'; return; }
       try { localStorage.setItem('escn_rider', JSON.stringify(rider)); } catch (e) {}
-      btn.disabled = true; btn.textContent = 'Thinking like a shaper…'; err.style.display = 'none';
-      try {
-        const r = await fetch('/api/advise', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rider, catalog: catalog() }) });
-        if (r.status === 429) throw new Error('That’s a lot of questions today. Try again tomorrow, or send a design to the shop.');
-        let j = r.ok ? await r.json().catch(() => null) : null;
-        if (!j || !j.picks || !j.picks.length) j = quick(rider);
-        body.innerHTML = `<p style="opacity:.8;margin:0 0 10px">Here’s what we’d shape for you:</p>` + j.picks.map((p, n) => {
+      btn.disabled = true; err.style.display = 'none';
+      // show the shop's quick sizing right away, then swap in the assistant's picks when they arrive
+      const render = (j, mode) => {
+        const head = mode === 'ai' ? '<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px"><span style="color:#9be29b">✓</span><b>Your shaper’s assistant picks</b></div>'
+          : mode === 'wait' ? `<div style="margin:0 0 12px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Quick match</b><small data-msg style="opacity:.75">Reading how you surf…</small></div><div style="height:4px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px"><div class="advBar" style="height:4px;width:40%;border-radius:9px;background:#e0b25a"></div></div><small style="display:block;opacity:.65;margin-top:6px">The shaper’s assistant is fine-tuning these. You can open one now.</small></div>`
+          : '<p style="opacity:.8;margin:0 0 10px">Here’s what we’d shape for you:</p>';
+        body.innerHTML = head + j.picks.map((p, n) => {
           const b = BY[p.id], z = p.size != null ? sizes(b)[p.size] : null;
-          return `<div style="display:flex;gap:12px;align-items:flex-start;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:12px;margin-bottom:10px">
+          return `<div style="display:flex;gap:12px;align-items:flex-start;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:12px;margin-bottom:10px;${mode === 'wait' ? 'opacity:.85' : ''}">
             <div style="width:54px;flex-shrink:0">${boardSVG(b)}</div>
             <div style="flex:1"><div style="font-size:12px;color:#e0b25a;font-weight:700;letter-spacing:.04em">${n === 0 ? 'BEST FIT' : 'ALSO GREAT'}</div><b style="font-size:17px">${esc(b.name)}</b><div style="opacity:.75;font-size:14px">${esc(b.type || '')}${z ? ' · ' + esc(dimsOf(z.L, z.W, z.T)) + ' · ' + z.V.toFixed(1) + ' L' : ''}</div>
             <p style="margin:6px 0 8px">${esc(p.why)}</p>
             <button data-advopen="${esc(p.id)}:${p.size == null ? '' : p.size}" style="padding:9px 14px;border-radius:999px;border:0;background:#d9893f;color:#1b1209;font:700 15px -apple-system,system-ui,sans-serif">Open in designer</button></div></div>`;
-        }).join('') + (j.tip ? `<p style="background:rgba(0,0,0,.2);border-radius:12px;padding:10px 12px"><b>Shaper tip:</b> ${esc(j.tip)}</p>` : '') +
+        }).join('') + (mode !== 'wait' && j.tip ? `<p style="background:rgba(0,0,0,.2);border-radius:12px;padding:10px 12px"><b>Shaper tip:</b> ${esc(j.tip)}</p>` : '') +
           (j.ask_shop ? `<p style="opacity:.85">Your needs are a little special. Save a design and tap <b>Send to ESCN</b> so the shaper can weigh in.</p>` : '') +
-          `<button data-again style="width:100%;margin-top:6px;padding:12px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:600 15px -apple-system,system-ui,sans-serif">Change my answers</button>`;
-        body.querySelector('[data-again]').addEventListener('click', () => { w.remove(); open(); });
-      } catch (e) { btn.disabled = false; btn.textContent = 'Find my board'; err.textContent = e.message; err.style.display = 'block'; }
+          (mode !== 'wait' ? `<button data-again style="width:100%;margin-top:6px;padding:12px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:600 15px -apple-system,system-ui,sans-serif">Change my answers</button>` : '');
+        const ag = body.querySelector('[data-again]'); if (ag) ag.addEventListener('click', () => { w.remove(); open(); });
+        if (mode === 'wait') { const bar = body.querySelector('.advBar'); if (bar && bar.animate) bar.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(250%)' }], { duration: 1400, iterations: Infinity }); }
+      };
+      const msgs = ['Reading how you surf…', 'Checking our boards…', 'Sizing the volume…', 'Asking the shaper’s assistant…', 'Almost there…'];
+      render(quick(rider), 'wait');
+      let mi = 0; const tick = setInterval(() => { const m = body.querySelector('[data-msg]'); if (!m) return clearInterval(tick); mi = Math.min(mi + 1, msgs.length - 1); m.textContent = msgs[mi]; }, 2200);
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
+        const r = await fetch('/api/advise', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rider, catalog: catalog() }), signal: ctl.signal }).catch(() => null);
+        clearTimeout(to); clearInterval(tick);
+        if (!document.body.contains(w)) return;
+        const j = r && r.ok ? await r.json().catch(() => null) : null;
+        if (j && j.picks && j.picks.length) render(j, 'ai');
+        else render(Object.assign(quick(rider), r && r.status === 429 ? { tip: 'That’s a lot of questions today, so these come from the shop’s volume guide.' } : {}), 'done');
+      } catch (e) { clearInterval(tick); render(quick(rider), 'done'); }
     });
     w.addEventListener('click', e => {
       const t = e.target.closest && e.target.closest('[data-advopen]'); if (!t) return;
