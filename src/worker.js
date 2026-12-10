@@ -220,6 +220,8 @@ async function route(req, env, url, me) {
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
   if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
   if (url.pathname === '/api/advise' && m === 'POST') return advise(req, env, me);
+  if (url.pathname === '/api/art' && m === 'POST') return aiArt(req, env, me);
+  if (url.pathname.startsWith('/api/art/') && m === 'GET') return aiArtImage(env, url);
   if (url.pathname === '/api/swell-preview' && m === 'GET') return json(await swellWeek(env));
   if (url.pathname === '/api/quote' && m === 'POST') return sendQuote(req, env, me);
   if (url.pathname === '/api/quote-view' && m === 'GET') return quoteView(env, url);
@@ -712,6 +714,56 @@ async function stopSwell(req, env, id, t) {
     return page('Surf reports stopped', '<p>You won’t get the weekly surf report anymore.</p>');
   }
   return page('Stop surf reports?', `<p>Stop the weekly Newport surf report?</p><form method="post"><button style="margin-top:6px;width:100%;padding:14px;border:0;border-radius:999px;background:#ae8942;color:#fff;font:600 17px -apple-system,Helvetica,Arial,sans-serif">Stop surf reports</button></form>`);
+}
+
+/* ---------------- AI artwork from a customer's photo (they confirm they own it; the shaper reviews every order) ---------------- */
+const ART_STYLES = {
+  woodcut: 'Redraw this photo as a bold hand-carved woodcut illustration in deep sea green, warm cream and metallic gold ink, crisp carved line texture, classic surf-shop art. Keep the main subject recognizable. No text, no letters, no logos.',
+  watercolor: 'Repaint this photo as a loose watercolor with resin-tint washes in sea-glass blues, teal and warm sand tones, soft edges and paper texture, like surfboard resin art. Keep the main subject recognizable. No text, no letters, no logos.',
+  poster: 'Turn this photo into a 1970s screen-printed surf poster with three or four flat colors (sunset orange, cream, deep teal), halftone dots and sun rays behind the subject. Keep the main subject recognizable. No text, no letters, no logos.',
+  ink: 'Repaint this photo as a black sumi ink brush painting with expressive strokes, lots of cream negative space and a single coral accent color. Keep the main subject recognizable. No text, no letters, no logos.',
+};
+const ART_MODELS = [
+  ['black-forest-labs/flux-1-kontext-pro', (p, img) => ({ prompt: p, input_image: img, aspect_ratio: '2:3', output_format: 'jpeg', safety_tolerance: 2 })],
+  ['black-forest-labs/flux-3-image-klein', (p, img) => ({ prompt: p, images: [img], resolution: '1k' })],
+];
+async function aiArt(req, env, me) {
+  if (!env.AI) return json({ error: 'not_configured' }, 503);
+  const t = await req.text(); if (t.length > 2_000_000) return json({ error: 'too_large' }, 413);
+  let b; try { b = JSON.parse(t); } catch { return json({ error: 'bad_json' }, 400); }
+  if (b.own !== true) return json({ error: 'rights' }, 400);
+  const prompt = ART_STYLES[b.style]; if (!prompt) return json({ error: 'style' }, 400);
+  if (typeof b.img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.img)) return json({ error: 'image' }, 400);
+  const n = await env.DB.prepare("SELECT COUNT(*) c FROM audit WHERE actor=? AND action='ai-art' AND at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(me.uid).first();
+  if (n && n.c >= 8) return json({ error: 'too_many' }, 429);
+  let out = '', used = '';
+  for (const [model, args] of ART_MODELS) {
+    try {
+      const r = await env.AI.run(model, args(prompt, b.img));
+      const u = (r && r.result && r.result.image) || (r && r.image) || '';
+      if (u.startsWith('data:image/')) { out = u; used = model; break; }
+      if (/^https:\/\//.test(u)) {
+        const im = await fetch(u); if (!im.ok) continue;
+        const ct = im.headers.get('content-type') || 'image/jpeg', bytes = new Uint8Array(await im.arrayBuffer());
+        if (bytes.length > 900_000) continue;
+        let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        out = `data:${ct.split(';')[0]};base64,${btoa(bin)}`; used = model; break;
+      }
+    } catch (e) { }
+  }
+  await audit(env, me.uid, 'ai-art', 'aiart', used || 'failed');
+  if (!out) return json({ error: 'no_image' }, 502);
+  const id = 'a' + Date.now().toString(36) + b64u(crypto.getRandomValues(new Uint8Array(6)));
+  await env.DB.prepare('INSERT INTO docs (collection,id,data,created_by) VALUES (?,?,?,?)').bind('aiart', id, JSON.stringify({ img: out, style: b.style, model: used, at: Date.now() }), me.uid).run();
+  return json({ id, img: out });
+}
+async function aiArtImage(env, url) {
+  const id = url.pathname.split('/').pop().replace(/\.(jpg|png)$/, '');
+  if (!ID_OK.test(id)) return new Response('Not found', { status: 404 });
+  const row = await env.DB.prepare("SELECT data FROM docs WHERE collection='aiart' AND id=?").bind(id).first();
+  if (!row) return new Response('Not found', { status: 404 });
+  const src = JSON.parse(row.data).img, i = src.indexOf(',');
+  return new Response(Uint8Array.from(atob(src.slice(i + 1)), c => c.charCodeAt(0)), { headers: { 'content-type': src.slice(5, src.indexOf(';')), 'cache-control': 'public, max-age=31536000, immutable' } });
 }
 
 async function audit(env, actor, action, collection = null, doc_id = null) {
