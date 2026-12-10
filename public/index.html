@@ -2538,14 +2538,14 @@ VIEW.quiver=()=>{
   const owned=S.owned.map(i=>BY[i]),holds=Object.keys(S.holds).filter(held).map(i=>BY[i]);
   const rack=[...owned,...holds].slice(0,7);
   const seg=window._qseg||'holds';
-  const rows=seg==='holds'?holds:seg==='owned'?owned:S.liked.map(i=>BY[i]);
+  const rows=seg==='holds'?holds:seg==='owned'?owned:S.liked.map(i=>BY[i]).filter(Boolean),lp=seg==='liked'?S.liked.filter(i=>!BY[i]&&PROD[i]).map(i=>PROD[i]):[];
   return `<div class="largeTitle"><div class="eyebrow">${owned.length} owned · ${holds.length} on hold</div><h1>Quiver</h1></div>
   <div class="rack fade-in"><div class="slats"></div><div class="bar" style="top:58%"></div><div class="bar" style="top:24%"></div>
    ${rack.length?`<div class="boards">${rack.map(b=>`<button data-open="${b.id}" aria-label="${esc(b.name)}" style="height:${Math.min(100,b.len/114*100)}%;opacity:${S.owned.includes(b.id)?1:.62}">${boardSVG(b)}</button>`).join('')}</div>`
    :`<div class="empty"><div><b style="color:var(--label)">Your rack is empty</b><br>Hold or buy a board and it shows up here, drawn to scale.<br><button class="pill buy" data-go="shop" style="margin-top:12px">Browse boards</button></div></div>`}
   </div>
   <div class="seg" style="margin-top:14px">${[['holds','Holds'],['owned','Owned'],['liked','Liked']].map(([k,l])=>`<button class="${seg===k?'on':''}" data-qseg="${k}">${l}</button>`).join('')}</div>
-  <div class="group" style="margin-top:12px">${rows.length?rows.map(b=>`<button class="row" data-open="${b.id}"><div class="thumb">${boardSVG(b)}</div><div class="grow"><b>${esc(b.name)}</b><small class="num">${dims(b)} · ${b.vol} L</small>${seg==='holds'?`<small class="num" style="color:var(--accent)">Held · ${cd(S.holds[b.id]-Date.now()).replace(/:\d\d$/,'')} left</small>`:''}</div><span class="val num">${money(b.price)}</span>${I.chev}</button>`).join('')
+  <div class="group" style="margin-top:12px">${rows.length||lp.length?lp.map(p=>`<button class="row" data-prod="${p.id}"><div class="thumb ${p.kind}">${thumbOf(p)}</div><div class="grow"><b>${esc(p.name)}</b><small>${esc(p.line||'')}</small></div><span class="val num">${p.soon?'Soon':money(p.price)}</span>${I.chev}</button>`).join('')+rows.map(b=>`<button class="row" data-open="${b.id}"><div class="thumb">${boardSVG(b)}</div><div class="grow"><b>${esc(b.name)}</b><small class="num">${dims(b)} · ${b.vol} L</small>${seg==='holds'?`<small class="num" style="color:var(--accent)">Held · ${cd(S.holds[b.id]-Date.now()).replace(/:\d\d$/,'')} left</small>`:''}</div><span class="val num">${money(b.price)}</span>${I.chev}</button>`).join('')
    :`<div class="empty">${seg==='holds'?'No holds. Tap Hold on any board to keep it for 48 hours.':seg==='owned'?'Nothing ordered yet.':'Tap the heart on a board to save it here.'}<br><button class="pill buy" data-go="shop" style="margin-top:12px">Browse boards</button></div>`}</div>`;
 };
 VIEW.me=()=>{
@@ -2703,8 +2703,13 @@ function renderSheet(){setTimeout(miniSync,0);queueMicrotask(sheetBag);queueMicr
   } else if(sheetKind==='bag'){bagRender($('#sheetHead'),$('#sheetBody'),$('#sheetBar'))
   }
 }
-function likesNudge(){const L=(S.liked||[]).filter(i=>BY[i]&&!S.cart.includes(i)&&!S.owned.includes(i)).slice(0,4);if(!L.length)return '';
-  return `<div class="groupLabel" style="margin:18px 4px 6px">From your likes</div><div class="group">${L.map(i=>{const b=BY[i];return `<div class="row"><button class="thumb" data-open="${b.id}" aria-label="View ${esc(b.name)}" style="border:0;padding:0">${boardSVG(b)}</button><div class="grow"><b>${esc(b.name)}</b><small class="num">Made to order · ${money(boardTotal(b))}</small></div><button class="pill tint" data-likeadd="${b.id}" style="padding:8px 14px" aria-label="Add ${esc(b.name)} to bag">Add</button></div>`}).join('')}</div>`}
+function likesNudge(){const inCart=i=>S.cart.some(k=>k===i||String(k).split('~')[0]===i),owns=i=>S.owned.includes(i)||(S.vault||[]).some(v=>v.id===i);
+  const L=(S.liked||[]).filter(i=>(BY[i]||PROD[i])&&!inCart(i)&&!owns(i)).slice(-6).reverse();if(!L.length)return '';
+  return `<div class="groupLabel" style="margin:18px 4px 6px">From your likes</div><div class="group">${L.map(i=>{const b=BY[i];
+   if(b)return `<div class="row"><button class="thumb" data-open="${b.id}" aria-label="View ${esc(b.name)}" style="border:0;padding:0">${boardSVG(b)}</button><div class="grow"><b>${esc(b.name)}</b><small class="num">Made to order · ${money(boardTotal(b))}</small></div><button class="pill tint" data-likeadd="${b.id}" style="padding:8px 14px" aria-label="Add ${esc(b.name)} to bag">Add</button></div>`;
+   const p=PROD[i],pick=!!(p.colors&&p.colors.length>1)||!!(p.sizes&&p.sizes.length>1),locked=p.soon||(p.members&&!isMember())||(p.ed&&p.left===0);
+   const btn=locked?`<button class="pill tint" data-prod="${p.id}" style="padding:8px 14px">View</button>`:pick?`<button class="pill tint" data-prod="${p.id}" style="padding:8px 14px" aria-label="Choose size and color for ${esc(p.name)}">Choose</button>`:`<button class="pill tint" data-likeadd="${p.id}" style="padding:8px 14px" aria-label="Add ${esc(p.name)} to bag">Add</button>`;
+   return `<div class="row"><button class="thumb ${p.kind}" data-prod="${p.id}" aria-label="View ${esc(p.name)}" style="border:0;padding:0">${thumbOf(p)}</button><div class="grow"><b>${esc(p.name)}</b><small class="num">${p.soon?'Coming soon':esc(p.line||'')+' · '+money(p.price)}</small></div>${btn}</div>`}).join('')}</div>`}
 function bagRender(hd,bd,br){
     const items=S.cart.filter(i=>BY[i]).map(i=>BY[i]),prods=S.cart.filter(i=>pOf(i)).map(i=>Object.assign({},pOf(i),{_key:i,_var:varOf(i)})),boards=items.reduce((s,b)=>s+priceAt(b),0),extras=items.reduce((s,b)=>s+exTotal(b),0),cust=items.reduce((s,b)=>s+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b),0),pSub=prods.reduce((s,p)=>s+p.price,0),pSave=prods.reduce((s,p)=>s+p.price-netOf(p),0),sub=boards+extras+cust+pSub-pSave,agSum=prods.filter(p=>p.kind==='apparel'||p.kind==='goods').reduce((s,p)=>s+netOf(p),0),ship=items.length*85+prods.reduce((s,p)=>s+shipOf(p),0)+(agSum>0&&agSum<75?6:0);
     hd.innerHTML=`<button class="glassBtn glass" data-close aria-label="Close">${I.x}</button><h3>Bag</h3><span style="width:44px"></span>`;
@@ -2802,7 +2807,8 @@ function pcard(p){
    <div class="art ${p.kind}">${thumbOf(p)}
     ${p.ed?`<span class="mini badgeTL glass" style="color:var(--accent)">${edLabel(p)}</span>`:''}
     ${p.soon?`<span class="mini badgeTL" style="background:var(--label);color:var(--bg)">Coming soon</span>`:''}
-    ${p.kind==='bag'?matBadge(p):''}</div>
+    ${p.kind==='bag'?matBadge(p):''}
+    <button class="glassBtn glass heart" data-like="${p.id}" aria-label="${S.liked.includes(p.id)?'Unlike':'Like'} ${esc(p.name)}">${S.liked.includes(p.id)?I.heartOn:I.heart}</button></div>
    <div class="cardBody"><div class="nm"><span>${esc(p.name)}</span></div><div class="cap">${esc(p.line)}</div>
     ${p.ed&&!p.soon?`<div class="dims num">${p.left} of ${p.ed} remaining</div>`:p.colors?`<div class="dims">${p.colors.slice(0,6).map(c=>`<i class="cdot" style="background:${(c.hex2&&c.hex2!==c.hex?`linear-gradient(135deg,${c.hex} 50%,${c.hex2} 50%)`:c.hex)}"></i>`).join('')}${p.colors.length>6?`<span class="cmore">+${p.colors.length-6}</span>`:''}${p.colors.length>1?`<span class="ccount">${p.colors.length} colors</span>`:''}</div>`:p.serial?`<div class="dims num">${p.serial}</div>`:p.members?`<div class="dims" style="color:var(--accent);font-weight:600">Members only</div>`:''}
     <div class="pr num"><span>${money(p.price)}</span></div></div></div>`;
@@ -2867,7 +2873,7 @@ VIEW.club=()=>{
 /* --- sheets --- */
 function prodSheet(p){
   const tab=window._ptab||'story', disc=discOf(p), inBag=S.cart.includes(p.id), owned=(S.vault||[]).some(v=>v.id===p.id), rel=RELEASES.find(r=>r.item===p.id);
-  $('#sheetHead').innerHTML=`<button class="glassBtn glass" data-close aria-label="Close">${I.x}</button><h3></h3><span style="width:44px"></span>`;
+  $('#sheetHead').innerHTML=`<button class="glassBtn glass" data-close aria-label="Close">${I.x}</button><h3></h3><button class="glassBtn glass" data-like="${p.id}" aria-label="${S.liked.includes(p.id)?'Unlike':'Like'}">${S.liked.includes(p.id)?I.heartOn:I.heart}</button>`;
   const content={
    story:`<p>${esc(p.story)}</p>${rel?`<p class="cap">Release: ${esc(rel.title)} · ${esc(rel.when)}</p>`:''}`,
    materials:`<ul>${p.materials.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>${p.kind==='bag'?(p.cloth==='reclaimed'?`<div class="prov rec"><b>Sail record</b><dl><dt>Sail</dt><dd>${esc(p.origin.sail)}</dd><dt>Boat</dt><dd>${esc(p.origin.boat)}</dd><dt>Era</dt><dd>${esc(p.origin.era)}</dd><dt>Home port</dt><dd>${esc(p.origin.place)}</dd></dl><span class="cap">Example record. Each bag ships with the documented record of its own sail.</span></div>`:`<div class="prov new"><b>New sailcloth</b><p class="cap" style="margin:4px 0 0">Woven for this bag. It has never been used as a sail and is labeled as new on the bag and certificate.</p></div>`):''}`,
@@ -3145,7 +3151,7 @@ function sizeGuide(p,sel){const who=p.who==='Kids'?'Kids':p.who==='Women'?'Women
 function simpleSheet(p){
   const v=window._pv||(window._pv={c:0,s:p.sizes&&p.sizes.length===1?0:1}), col=p.colors?p.colors[v.c]||p.colors[0]:null, size=p.sizes?p.sizes[v.s]||p.sizes[0]:null;
   const key=[p.id,size,col&&col.name].filter(Boolean).join('~'), inBag=S.cart.includes(key), locked=p.members&&!isMember();
-  $('#sheetHead').innerHTML=`<button class="glassBtn glass" data-close aria-label="Close">${I.x}</button><h3></h3><span style="width:44px"></span>`;
+  $('#sheetHead').innerHTML=`<button class="glassBtn glass" data-close aria-label="Close">${I.x}</button><h3></h3><button class="glassBtn glass" data-like="${p.id}" aria-label="${S.liked.includes(p.id)?'Unlike':'Like'}">${S.liked.includes(p.id)?I.heartOn:I.heart}</button>`;
   $('#sheetBody').innerHTML=`<div class="detailArt ${p.kind}">${p.kind==='apparel'?wearSVG(p,col.hex,(p.shape==='ptee'||(p.shape==='zip'&&p.print))&&v.v?'front':'back'):goodsSVG(p)}</div>${(p.shape==='ptee'&&p.print!=='griffin')||(p.shape==='zip'&&p.print)?`<div class="segScroll viewSeg" style="margin:12px auto 0;width:200px"><button class="${!v.v?'on':''}" data-pv="v:0">Back print</button><button class="${v.v?'on':''}" data-pv="v:1">Front pocket</button></div>`:''}
    <div class="dTitle"><div><span class="tag">${esc(p.line)}</span><h2>${esc(p.name)}</h2></div><div class="price num">${money(p.price)}</div></div>
    ${p.colors?`<div class="optRow"><b>Color</b><span class="cap">${esc(col.name)}</span></div><div class="optChips">${p.colors.map((c,i)=>`<button class="swatch ${i===v.c?'on':''}" data-pv="c:${i}" aria-label="${esc(c.name)}" aria-pressed="${i===v.c}" style="background:${(c.hex2&&c.hex2!==c.hex?`linear-gradient(135deg,${c.hex} 50%,${c.hex2} 50%)`:c.hex)}"></button>`).join('')}</div>`:''}
@@ -3268,7 +3274,7 @@ document.addEventListener('click',e=>{
   if(d.bsort!==undefined&&t.dataset.bsort!==undefined){S.bsort=d.bsort;save();refresh();tone('tap');return}
   if(d.golu){const e=$('#lineup');if(e)window.scrollTo({top:e.getBoundingClientRect().top+scrollY-70,behavior:'smooth'});return}
   if(d.go){if(qOpen)closeQC();go(d.go);return}
-  if(d.likeadd){const k=d.likeadd;if(BY[k]&&!S.cart.includes(k)){S.cart.push(k);delete S.holds[k];save();tone('buy');island(BY[k].name+' added to bag','buy');refresh();if(sheetKind==='bag')renderSheet()}return}
+  if(d.likeadd){const k=d.likeadd,it=BY[k]||PROD[k];if(it&&!S.cart.includes(k)){S.cart.push(k);if(BY[k])delete S.holds[k];save();tone('buy');island(it.name+' added to bag','buy');refresh();if(sheetKind==='bag')renderSheet()}return}
    if(d.buy){if(S.cart.includes(d.buy)){openQC();return}buy(d.buy,t);return}
   if(d.hold){hold(d.hold);return}
   if(d.size){const [id,i]=d.size.split(':');S.ord[id]={mode:'stock',i:+i};save();tone('tap');renderSheet();return}
@@ -5233,7 +5239,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 9 · 10:40 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 9 · 10:55 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a></p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
