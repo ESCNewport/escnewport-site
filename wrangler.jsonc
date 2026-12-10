@@ -24,5 +24,8 @@
     "ACCESS_AUD": "",
     "OWNER_EMAILS": ""
   },
+  "send_email": [
+    { "name": "EMAIL", "allowed_sender_addresses": ["info@escnewport.com"] }
+  ],
   "observability": { "enabled": true }
 }

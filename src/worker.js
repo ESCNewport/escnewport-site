@@ -15,8 +15,9 @@ const DAY = 86400;
 const MAX_DOC = 900_000; // bytes; D1 rows top out around 2 MB
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    env.__ctx = ctx;
     try {
       if (url.pathname === '/owner') return ownerSignIn(req, env, url);
       if (url.pathname === '/owner/signout') return ownerSignOut(req, env);
@@ -226,6 +227,10 @@ async function route(req, env, url, me) {
         ON CONFLICT(collection,id) DO UPDATE SET data=excluded.data, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
         .bind(coll, id, JSON.stringify(next), me.uid).run();
       if (me.owner) await audit(env, 'owner', merge ? 'update' : 'set', coll, id);
+      if (coll === 'notify' && !existing && !merge) {
+        const job = notifyEmails(env, me, next).catch(e => audit(env, 'system', 'email-error', 'notify', String(e && e.message || e).slice(0, 200)));
+        if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job;
+      }
       return json({ ok: true });
     }
     if (m === 'DELETE') {
@@ -264,6 +269,47 @@ async function route(req, env, url, me) {
     }
   }
   return json({ error: 'not_found' }, 404);
+}
+
+/* ---------------- email (Cloudflare Email Service, binding EMAIL) ---------------- */
+
+const SHOP = { email: 'info@escnewport.com', name: 'ESCNewport' };
+const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function shell(title, inner) {
+  return `<!doctype html><html><body style="margin:0;background:#12261f;padding:24px 12px;font-family:-apple-system,Helvetica,Arial,sans-serif">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+  <table role="presentation" width="100%" style="max-width:520px;background:#1b2e2a;border-radius:18px;color:#f3ead8" cellpadding="0" cellspacing="0">
+  <tr><td style="padding:26px 26px 8px;font-family:Georgia,serif;font-size:26px;letter-spacing:4px;color:#e0b25a">ESCN</td></tr>
+  <tr><td style="padding:0 26px 6px;font-size:20px;font-weight:700">${escH(title)}</td></tr>
+  <tr><td style="padding:6px 26px 26px;font-size:16px;line-height:1.55">${inner}</td></tr>
+  <tr><td style="padding:14px 26px 22px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;color:#b9b19f">ESCN Surfboards · Newport Beach, California · <a href="https://escnewport.com" style="color:#e0b25a">escnewport.com</a></td></tr>
+  </table></td></tr></table></body></html>`;
+}
+async function sendMail(env, msg) {
+  if (!env.EMAIL || !env.EMAIL.send) throw new Error('email_not_configured');
+  return env.EMAIL.send(Object.assign({ from: SHOP, replyTo: SHOP.email }, msg));
+}
+async function notifyEmails(env, me, d) {
+  // limit: at most 10 sign-up emails per browser per day
+  const n = await env.DB.prepare("SELECT COUNT(*) c FROM docs WHERE collection='notify' AND created_by=? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(me.uid).first();
+  if (n && n.c > 10) return;
+  const name = d.name || d.item;
+  await sendMail(env, {
+    to: d.email,
+    subject: `You're on the list: ${name}`,
+    html: shell(`You're on the list`, `<p>Thanks for your interest in the <b>${escH(name)}</b>.</p><p>It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.</p><p style="color:#b9b19f;font-size:14px">Didn't sign up? Just ignore this email, or reply and we'll take you off the list.</p>`),
+    text: `Thanks for your interest in the ${name}. It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.\n\nDidn't sign up? Ignore this email, or reply and we'll take you off the list.\n\nESCN Surfboards · escnewport.com`,
+  });
+  const { results } = await env.DB.prepare("SELECT json_extract(data,'$.email') email, created_at FROM docs WHERE collection='notify' AND json_extract(data,'$.item')=? ORDER BY created_at DESC LIMIT 200").bind(d.item).all();
+  const list = results.map(r => `<li>${escH(r.email)} <span style="color:#b9b19f">· ${escH(String(r.created_at).slice(0, 10))}</span></li>`).join('');
+  await sendMail(env, {
+    to: SHOP.email,
+    replyTo: d.email,
+    subject: `New sign-up: ${name} (${results.length} waiting)`,
+    html: shell(`New Notify me sign-up`, `<p><b>${escH(d.email)}</b> wants the <b>${escH(name)}</b>.</p><p>Everyone waiting for it (${results.length}):</p><ul style="padding-left:18px">${list}</ul><p><a href="https://escnewport.com/#notify" style="color:#e0b25a">Open the Notify list</a> to email them all.</p>`),
+    text: `${d.email} wants the ${name}.\n\nEveryone waiting (${results.length}):\n${results.map(r => '- ' + r.email).join('\n')}\n\nNotify list: https://escnewport.com/#notify`,
+  });
+  await audit(env, 'system', 'email-sent', 'notify', d.item);
 }
 
 async function audit(env, actor, action, collection = null, doc_id = null) {
