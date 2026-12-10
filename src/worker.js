@@ -277,14 +277,14 @@ const laDate = t => { try { return new Date(t).toLocaleDateString('en-US', { tim
 const SHOP = { email: 'info@escnewport.com', name: 'ESCNewport' };
 const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function shell(title, inner) {
-  return `<!doctype html><html><body style="margin:0;background:#12261f;padding:24px 12px;font-family:-apple-system,Helvetica,Arial,sans-serif">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-  <table role="presentation" width="100%" style="max-width:520px;background:#1b2e2a;border-radius:18px;color:#f3ead8" cellpadding="0" cellspacing="0">
-  <tr><td align="center" style="padding:26px 26px 4px"><img src="https://escnewport.com/email/griffin.png" width="66" height="72" alt="ESCN" style="display:block;margin:0 auto;border:0"></td></tr>
-  <tr><td align="center" style="padding:0 26px 14px;font-family:Georgia,serif;font-size:24px;letter-spacing:6px;color:#e0b25a">ESCN</td></tr>
-  <tr><td align="center" style="padding:0 26px 6px;font-size:20px;font-weight:700">${escH(title)}</td></tr>
-  <tr><td style="padding:6px 26px 26px;font-size:16px;line-height:1.55">${inner}</td></tr>
-  <tr><td style="padding:14px 26px 22px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;color:#b9b19f">ESCN Surfboards · Newport Beach, California · <a href="https://escnewport.com" style="color:#e0b25a">escnewport.com</a></td></tr>
+  return `<!doctype html><html><head><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"></head><body style="margin:0;background:#e1f1eb;padding:24px 12px;font-family:-apple-system,Helvetica,Arial,sans-serif">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e1f1eb"><tr><td align="center">
+  <table role="presentation" width="100%" style="max-width:520px;background:#daeae6;border-radius:18px;color:#50493a" cellpadding="0" cellspacing="0">
+  <tr><td align="center" style="padding:22px 26px 0"><img src="https://escnewport.com/email/griffin.png" width="40" height="44" alt="" style="display:block;margin:0 auto;border:0"></td></tr>
+  <tr><td style="padding:10px 26px 8px;font-family:Georgia,serif;font-size:26px;letter-spacing:4px;color:#ae8942">ESCN</td></tr>
+  <tr><td style="padding:0 26px 6px;font-size:20px;font-weight:700;color:#50493a">${escH(title)}</td></tr>
+  <tr><td style="padding:6px 26px 26px;font-size:16px;line-height:1.55;color:#50493a">${inner}</td></tr>
+  <tr><td style="padding:14px 26px 22px;border-top:1px solid #c3d4cf;font-size:13px;color:#7e7869">ESCN Surfboards · Newport Beach, California · <a href="https://escnewport.com" style="color:#ae8942">escnewport.com</a></td></tr>
   </table></td></tr></table></body></html>`;
 }
 async function sendMail(env, msg) {
@@ -299,16 +299,16 @@ async function notifyEmails(env, me, d) {
   await sendMail(env, {
     to: d.email,
     subject: `You're on the list: ${name}`,
-    html: shell(`You're on the list`, `<p>Thanks for your interest in the <b>${escH(name)}</b>.</p><p>It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.</p><p style="color:#b9b19f;font-size:14px">Didn't sign up? Just ignore this email, or reply and we'll take you off the list.</p>`),
+    html: shell(`You're on the list`, `<p>Thanks for your interest in the <b>${escH(name)}</b>.</p><p>It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.</p><p style="color:#7e7869;font-size:14px">Didn't sign up? Just ignore this email, or reply and we'll take you off the list.</p>`),
     text: `Thanks for your interest in the ${name}. It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.\n\nDidn't sign up? Ignore this email, or reply and we'll take you off the list.\n\nESCN Surfboards · escnewport.com`,
   });
   const { results } = await env.DB.prepare("SELECT json_extract(data,'$.email') email, created_at FROM docs WHERE collection='notify' AND json_extract(data,'$.item')=? ORDER BY created_at DESC LIMIT 200").bind(d.item).all();
-  const list = results.map(r => `<li>${escH(r.email)} <span style="color:#b9b19f">· ${escH(laDate(r.created_at))}</span></li>`).join('');
+  const list = results.map(r => `<li>${escH(r.email)} <span style="color:#7e7869">· ${escH(laDate(r.created_at))}</span></li>`).join('');
   await sendMail(env, {
     to: SHOP.email,
     replyTo: d.email,
     subject: `New sign-up: ${name} (${results.length} waiting)`,
-    html: shell(`New Notify me sign-up`, `<p><b>${escH(d.email)}</b> wants the <b>${escH(name)}</b>.</p><p>Everyone waiting for it (${results.length}):</p><ul style="padding-left:18px">${list}</ul><p><a href="https://escnewport.com/#notify" style="color:#e0b25a">Open the Notify list</a> to email them all.</p>`),
+    html: shell(`New Notify me sign-up`, `<p><b>${escH(d.email)}</b> wants the <b>${escH(name)}</b>.</p><p>Everyone waiting for it (${results.length}):</p><ul style="padding-left:18px">${list}</ul><p><a href="https://escnewport.com/#notify" style="color:#ae8942">Open the Notify list</a> to email them all.</p>`),
     text: `${d.email} wants the ${name}.\n\nEveryone waiting (${results.length}):\n${results.map(r => '- ' + r.email).join('\n')}\n\nNotify list: https://escnewport.com/#notify`,
   });
   await audit(env, 'system', 'email-sent', 'notify', d.item);
