@@ -1692,6 +1692,17 @@ window.ESCN_likeName=k=>{const x=ARTLIKE(k);return x?x.b.name+' · “'+x.a.name
 function artFillS(id,ar){const sb=sizedB(BY[id]);return +Math.max(1/.7,sb.len*(ar||1)/(sb.w*.7)*1.02).toFixed(3)}
 function artBoardSVG(id,i){const a=BOT_ART[i],sv=S.cst[id],base=(typeof MODEL_DEF!=='undefined'&&MODEL_DEF[id])?modelDef(id):{};S.cst[id]=Object.assign(base||{},{art:{bottom:{src:'',lib:a.id,ar:a.ar,t:.5,u:0,s:artFillS(id,a.ar)}}});try{return boardSVG(custB(BY[id]),{cust:1,_d:1,bottom:true})}finally{if(sv)S.cst[id]=sv;else delete S.cst[id]}}
 function capOf(id,k){const c=S.cst[id]||{};if(PAT_KEYS[k]){const [ty,sd]=PAT_KEYS[k],Q=patOf(c,ty,sd);const L=sizedB(BY[id]).len;return Q?Math.max(1,+(L*1.05/Math.max(Q.h||24,Q.w||12)).toFixed(2)):4}if(k==='ad'||k==='ab'){const A=c.art&&c.art[lgSide(k)];return A?+(artFillS(id,A.ar)*1.3).toFixed(2):6}return 3}
+/* Plain · As shown · My design: one tap between a clear starting board, the showcase look, and the customer's own build */
+const PLAIN_CST={clear:true};
+const _jc=x=>JSON.stringify(x||{}),_cl=x=>JSON.parse(JSON.stringify(x||{}));
+function ESCN_shown(id){return (S.shownCst&&S.shownCst[id])||{}}
+function ESCN_modeOf(id){const c=_jc(S.cst[id]);if(c===_jc(PLAIN_CST))return 'plain';if(c===_jc(ESCN_shown(id)))return 'shown';return 'mine'}
+function ESCN_setMode(id,m){const cur=ESCN_modeOf(id);S.mineCst=S.mineCst||{};if(cur==='mine')S.mineCst[id]=_cl(S.cst[id]);
+  S.cst[id]=m==='plain'?_cl(PLAIN_CST):m==='shown'?_cl(ESCN_shown(id)):_cl(S.mineCst[id]||ESCN_shown(id));
+  try{island(m==='plain'?'Plain board · clear':m==='shown'?'As shown':'Your design')}catch(e){}}
+function ESCN_modeBar(id){const m=ESCN_modeOf(id),hasMine=!!(S.mineCst&&S.mineCst[id]&&_jc(S.mineCst[id])!==_jc(PLAIN_CST)&&_jc(S.mineCst[id])!==_jc(ESCN_shown(id)));
+  const btn=(k,l)=>`<button data-tzmode="${k}" aria-pressed="${m===k}" style="padding:8px 14px;border-radius:999px;border:0;font:600 14px -apple-system,system-ui,sans-serif;${m===k?'background:#f3ead8;color:#1b2e2a':'background:rgba(255,255,255,.08);color:#f3ead8'}">${l}</button>`;
+  return `<div role="group" aria-label="Board look" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 0 12px">${btn('plain','Plain')}${btn('shown','As shown')}${m==='mine'||hasMine?btn('mine','My design'):''}</div>`}
 function artPick(id,i,force){const a=BOT_ART[i];if(!a||!artOk(a,id))return;const c=S.cst[id]||(S.cst[id]={});c.art=c.art||{};if(!force&&c.art.bottom&&c.art.bottom.lib===a.id){delete c.art.bottom;window._lgSel=null;save();tone('tap');renderSheet();return}c.art.bottom={src:'',ar:a.ar,t:.5,u:0,s:1,lib:a.id};if(window._gapPrint===a.id){c.art.bottom.ed='print';window._gapPrint=null;setTimeout(()=>island('Original sold · added as a signed print edition','live'),400)}artFit(id,'bottom','fill');const sb=$('#sheetBody');if(sb)sb.scrollTo({top:0,behavior:'smooth'});island(a.name+' by '+artistOf(a)+' · fills the bottom')}
 
 function gapTog(id,A){if(!A||!A.lib)return '';if(!(window.PRINTS_LIVE!==false)&&A.ed!=='print')return '';const a=BOT_ART.find(x=>x.id===A.lib);if(!a)return '';const pr=A.ed==='print',b=BY[id],base=b?priceAt(b):0;
@@ -4526,7 +4537,7 @@ const STUDIO=(function(){
       <div class="tzPrintRow">${prs.map(([a,i])=>`<button class="${curPr===a.id?'on':''}" data-tzpr="${i}" aria-pressed="${curPr===a.id}" aria-label="${esc(a.name)} by ${esc(artistOf(a))}"><img src="${a.src}" alt=""><span>${esc(a.name)}${pbLeft(a.id)<PB_ED?` · ${Math.max(0,pbLeft(a.id))} left`:''}</span></button>`).join('')}</div></div>`:'';
     const F=fin(tot),base=priceAt(b),cust=cstFee(b)-artTot+(o.custom?CUSTOM_FEE:0),adds=exTotal(b);
     body.innerHTML=`
-      <div class="tzIntro"><h1>${esc(b.name)}</h1><p>${esc(b.type)}</p>${artTot?`<p style="display:inline-block;margin:8px auto 0;padding:6px 12px;border-radius:999px;border:1px solid rgba(224,178,90,.55);background:rgba(224,178,90,.12);color:#e0b25a;font-size:13px;font-weight:600">✦ Collector edition${(()=>{try{const k=kimOf(cstOf(b),'bottom');return k?` · “${esc(k.name)}” by ${esc(artistOf(k))}`:''}catch(e){return ''}})()} · board alone from ${cash(base)}</p>`:''}
+      <div class="tzIntro">${ESCN_modeBar(id)}<h1>${esc(b.name)}</h1><p>${esc(b.type)}</p>${artTot?`<p style="display:inline-block;margin:8px auto 0;padding:6px 12px;border-radius:999px;border:1px solid rgba(224,178,90,.55);background:rgba(224,178,90,.12);color:#e0b25a;font-size:13px;font-weight:600">✦ Collector edition${(()=>{try{const k=kimOf(cstOf(b),'bottom');return k?` · “${esc(k.name)}” by ${esc(artistOf(k))}`:''}catch(e){return ''}})()} · board alone from ${cash(base)}</p>`:''}
         <div class="tzSpecs"><div><b class="num">${(+o.V).toFixed(1)}</b><small>Liters</small></div><div><b class="num">${ft(o.L)}</b><small>Length</small></div>${typeof MORE!=='undefined'&&MORE.ready(id)?'<div><b class="num">3–5</b><small>Days to ship</small></div>':`<div><b class="num">${w0}–${w1}</b><small>Weeks to build</small></div>`}</div>
         <div class="tzPay" role="tablist" aria-label="Show prices as"><button role="tab" aria-selected="${PAY.mode==='full'}" class="${PAY.mode==='full'?'on':''}" data-tzpay="full">Pay in full</button><button role="tab" aria-selected="${PAY.mode==='mo'}" class="${PAY.mode==='mo'?'on':''}" data-tzpay="mo">Monthly</button><button role="tab" aria-selected="${PAY.mode==='dep'}" class="${PAY.mode==='dep'?'on':''}" data-tzpay="dep">Reserve</button></div>
         ${PAY.mode==='mo'?`<p class="tzPayNote">Estimated with ${PAY.plan.down}% down, ${PAY.plan.term} months at ${PAY.plan.apr}% APR. <a href="#tzOrder" data-tzjump="1">Change</a></p>`:PAY.mode==='dep'?`<p class="tzPayNote">Reserve your build for ${cash(PAY.DEP)} today, fully refundable until shaping starts. The balance is due when it’s ready.</p>`:''}</div>
@@ -4570,7 +4581,7 @@ const STUDIO=(function(){
       </section>`;
     body.scrollTop=y;
     const bar=el.querySelector('.tzBar');
-    bar.innerHTML=`<div class="tzBarP">${artTot?`<small style="display:block;color:#e0b25a;font-weight:700;letter-spacing:.04em;font-size:11px">AS SHOWN · WITH ORIGINAL ART</small>`:''}<b class="num">${show(tot)}</b><small>${artTot?`Board alone from ${cash(base)} · `:''}${PAY.mode==='full'?'Pay in full':PAY.mode==='dep'?`Reserve for ${cash(PAY.DEP)} today`:`${PAY.plan.down}% down · ${PAY.plan.term} mo · ${PAY.plan.apr}% APR`}</small></div><button class="tzBuy" data-tzbuy="1">${S.cart.includes(id)?'In your bag · Update':PAY.mode==='dep'?'Reserve':'Add to bag'}</button>`;
+    bar.innerHTML=`<div class="tzBarP">${ESCN_modeOf(id)==='plain'?`<small style="display:block;color:#e0b25a;font-weight:700;letter-spacing:.04em;font-size:11px">PLAIN BOARD · CLEAR</small>`:''}${artTot?`<small style="display:block;color:#e0b25a;font-weight:700;letter-spacing:.04em;font-size:11px">AS SHOWN · WITH ORIGINAL ART</small>`:''}<b class="num">${show(tot)}</b><small>${artTot?`Board alone from ${cash(base)} · `:''}${PAY.mode==='full'?'Pay in full':PAY.mode==='dep'?`Reserve for ${cash(PAY.DEP)} today`:`${PAY.plan.down}% down · ${PAY.plan.term} mo · ${PAY.plan.apr}% APR`}</small></div><button class="tzBuy" data-tzbuy="1">${S.cart.includes(id)?'In your bag · Update':PAY.mode==='dep'?'Reserve':'Add to bag'}</button>`;
   }
 
   /* ---- 3D ---- */
@@ -4599,7 +4610,8 @@ const STUDIO=(function(){
     if(d.tzv){if(vw){vw.view(d.tzv);el.querySelectorAll('[data-tzv]').forEach(x=>x.classList.toggle('on',x===t))}return}
     if(d.tzpay){PAY.set(d.tzpay);render();return}
     if(d.tzjump){e.preventDefault();const s=el.querySelector('#tzOrder');s&&s.scrollIntoView({behavior:'smooth',block:'start'});return}
-    if(d.tzall){showAll=!showAll;render();return}
+    if(d.tzmode){change(()=>ESCN_setMode(id,d.tzmode));return}
+     if(d.tzall){showAll=!showAll;render();return}
     if(d.tzs!==undefined){change(()=>set.size(d.tzs));return}
     if(d.tzp){const i=d.tzp.indexOf(':');change(()=>set.paint(d.tzp.slice(0,i),d.tzp.slice(i+1)));return}
     if(d.tzo){const [k,v]=d.tzo.split(':');change(()=>set.opt(k,v));return}
@@ -5263,7 +5275,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 1:55 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 10 · 2:20 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
@@ -6243,5 +6255,9 @@ ${look('BottomLook', 'bottom.jpg')}
     } catch (err) { island('Could not make the shaper file'); }
   }, true);
 })();
+</script>
+<script>
+/* when a showcase art pairing is opened, that look becomes "As shown" for the board */
+(function(){const _ap=artPick;artPick=function(id,i,force){const r=_ap.apply(this,arguments);try{const c=S.cst[id];if(c&&c.art&&c.art.bottom&&c.art.bottom.lib){S.shownCst=S.shownCst||{};S.shownCst[id]=_cl(c);save()}}catch(e){}return r}})();
 </script>
 </body></html>
