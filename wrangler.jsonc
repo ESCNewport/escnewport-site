@@ -6,7 +6,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/owner", "/owner/*", "/unsubscribe"]
+    "run_worker_first": ["/api/*", "/owner", "/owner/*", "/unsubscribe", "/d/*"]
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "escn-db", "database_id": "b3399086-47bb-427b-9e79-f6a81c1d6185" }

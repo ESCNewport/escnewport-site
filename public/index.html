@@ -1922,6 +1922,11 @@ function designsHTML(){const L=S.saved||[];
   return `<div class="groupLabel">My designs</div><div class="group">${L.map(d=>`<div class="row"><div class="thumb">${withCfg({id:d.id,cfg:{cst:d.cst,ord:d.ord}},b=>boardSVG(custB(sizedB(b)),{cust:true}))}</div><div class="grow"><b class="dsName">${esc(d.name)}</b><small>${esc(BY[d.id]?BY[d.id].name:'')} · saved ${new Date(d.at).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</small><div class="dsBtns"><button class="pill tint dsBtn" data-dsapply="${d.key}">Open</button><button class="pill tint dsBtn" data-dsshare="${d.key}">Share</button><button class="pill tint dsBtn" data-dsdel="${d.key}">Delete</button></div></div></div>`).join('')}
    <div class="row" style="display:block"><b>Open a shared design</b><div class="dsOpen"><input id="dsCode" class="dsIn" placeholder="Paste ESCN-DESIGN code" autocomplete="off"><button class="pill buy" data-dopen="1">Open</button></div></div></div>
    <p class="groupFoot">Save as many builds as you like from any board page. Share sends a code your friend pastes here to open the exact design.</p>`}
+function designsQ(){const L=S.saved||[],dt=t=>new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+  const openShared=`<div class="group" style="margin-top:12px"><div class="row" style="display:block"><b>Open a shared design</b><div class="dsOpen"><input id="dsCode" class="dsIn" placeholder="Paste ESCN-DESIGN code" autocomplete="off"><button class="pill buy" data-dopen="1">Open</button></div></div></div>`;
+  if(!L.length)return `<div class="group" style="margin-top:12px"><div class="empty">No designs yet. Open any board, make it yours in the designer, then tap ☆ Save design. Your builds and notes live here, ready to send to the ESCN shop.<br><button class="pill buy" data-go="shop" style="margin-top:12px">Browse boards</button></div></div>${openShared}`;
+  return `<div class="group" style="margin-top:12px">${L.map(d=>`<div class="row" style="align-items:flex-start"><button class="thumb" data-dsapply="${d.key}" style="border:0;padding:0" aria-label="Open ${esc(d.name)}">${withCfg({id:d.id,cfg:{cst:d.cst,ord:d.ord}},b=>boardSVG(custB(sizedB(b)),{cust:true}))}</button><div class="grow"><b class="dsName">${esc(d.name)}</b><small>${esc(BY[d.id]?BY[d.id].name:'')} · saved ${dt(d.at)}</small>${d.note?`<small style="white-space:pre-wrap;color:var(--label);margin-top:4px">“${esc(d.note.length>160?d.note.slice(0,160)+'…':d.note)}”</small>`:''}${d.sentAt?`<small style="color:var(--accent);font-weight:600;margin-top:4px">✓ Sent to ESCN · ${dt(d.sentAt)}</small>`:''}<button class="pill buy" data-dssend="${d.key}" style="width:100%;margin-top:10px;padding:11px">${d.sentAt?'Send to ESCN again':'Send to ESCN'}</button><div class="dsBtns" style="flex-wrap:wrap;gap:6px;margin-top:8px"><button class="pill tint dsBtn" data-dsnote="${d.key}">${d.note?'Edit notes':'Add notes'}</button><button class="pill tint dsBtn" data-dsapply="${d.key}">Open</button><button class="pill tint dsBtn" data-dsshare="${d.key}">Share</button><button class="pill tint dsBtn" data-dsdel="${d.key}">Delete</button></div></div></div>`).join('')}</div>${openShared}
+   <p class="groupFoot">Send to ESCN emails the shop your design, its specs and your notes. We reply with questions and a quote. Nothing is charged until you order.</p>`}
 function designBox(b){return `<div class="group" style="margin-top:12px"><div class="row" style="display:block"><b>Save this design</b><div class="dsOpen"><input id="dsName" class="dsIn" placeholder="${esc(b.name)} · my build" autocomplete="off"><button class="pill buy" data-dsave="${b.id}">Save</button></div></div><button class="row" data-dsshare="now:${b.id}"><div class="grow"><b style="color:var(--accent)">Share this design</b><small>Sends a code that opens this exact build</small></div>${I.chev}</button></div>`}
 /* Step-by-step builder: Size & fit → Shape → Fins → Rails → Color & art → Review (or show everything) */
 const STEPS=[['size','Size & fit','deck'],['shape','Shape','deck'],['fins','Fins','bottom'],['rails','Rails & bottom','rail'],['color','Color','deck'],['pins','Pinlines','deck'],['logos','Logos','deck'],['art','Artwork','bottom'],['pattern','Checkers & stars','deck'],['stripes','Stripes & panels','deck'],['plug','Leash plug','deck'],['gloss','Gloss & sand','deck'],['review','Review','deck'],['all','All options','']];
@@ -2537,16 +2542,16 @@ VIEW.quiver=()=>{
   const RS=reservedList(),RID=Object.fromEntries(RS.map(r=>[r.b.id,r.o]));
   const owned=S.owned.filter(i=>BY[i]&&!RID[i]).map(i=>BY[i]),holds=RS.map(r=>r.b);
   const rack=[...owned,...holds].slice(0,7);
-  const seg=window._qseg||'holds';
+  const seg=window._qseg||'designs';
   const rows=seg==='holds'?holds:seg==='owned'?owned:S.liked.map(i=>BY[i]).filter(Boolean),lp=seg==='liked'?S.liked.filter(i=>!BY[i]&&PROD[i]).map(i=>PROD[i]):[],la=seg==='liked'?S.liked.map(ARTLIKE).filter(Boolean):[];
   return `<div class="largeTitle"><div class="eyebrow">${owned.length} owned · ${holds.length} reserved</div><h1>Quiver</h1></div>
   <div class="rack fade-in"><div class="slats"></div><div class="bar" style="top:58%"></div><div class="bar" style="top:24%"></div>
    ${rack.length?`<div class="boards">${rack.map(b=>`<button data-open="${b.id}" aria-label="${esc(b.name)}" style="height:${Math.min(100,b.len/114*100)}%;opacity:${S.owned.includes(b.id)?1:.62}">${boardSVG(b)}</button>`).join('')}</div>`
-   :`<div class="empty"><div><b style="color:var(--label)">Your rack is empty</b><br>Hold or buy a board and it shows up here, drawn to scale.<br><button class="pill buy" data-go="shop" style="margin-top:12px">Browse boards</button></div></div>`}
+   :`<div class="empty"><div><b style="color:var(--label)">Your rack is empty</b><br>Reserve or buy a board and it shows up here, drawn to scale.<br><button class="pill buy" data-go="shop" style="margin-top:12px">Browse boards</button></div></div>`}
   </div>
-  <div class="seg" style="margin-top:14px">${[['holds','Reserved'],['owned','Owned'],['liked','Liked']].map(([k,l])=>`<button class="${seg===k?'on':''}" data-qseg="${k}">${l}</button>`).join('')}</div>
-  <div class="group" style="margin-top:12px">${rows.length||lp.length||la.length?la.map(x=>`<button class="row" data-likeart="${x.id}:${x.i}"><div class="thumb">${artBoardSVG(x.id,x.i)}</div><div class="grow"><b>${esc(x.b.name)} · “${esc(x.a.name)}”</b><small>${x.a.ed?'Edition of '+x.a.ed:'1 of 1'} · art by ${esc(artistOf(x.a))}</small></div><span class="val num">Auction</span>${I.chev}</button>`).join('')+lp.map(p=>`<button class="row" data-prod="${p.id}"><div class="thumb ${p.kind}">${thumbOf(p)}</div><div class="grow"><b>${esc(p.name)}</b><small>${esc(p.line||'')}</small></div><span class="val num">${p.soon?'Soon':money(p.price)}</span>${I.chev}</button>`).join('')+rows.map(b=>`<button class="row" data-open="${b.id}"><div class="thumb">${boardSVG(b)}</div><div class="grow"><b>${esc(b.name)}</b><small class="num">${dims(b)} · ${b.vol} L</small>${seg==='holds'&&RID[b.id]?`<small class="num" style="color:var(--accent)">${statusOf(RID[b.id])==='ready'?'Ready · balance due before it ships':`Reserved · ${money(RID[b.id].pay.perBoard||250)} deposit · ${(ST_STEPS.find(x=>x[0]===statusOf(RID[b.id]))||['',''])[1]}`}</small>`:''}</div><span class="val num">${money(b.price)}</span>${I.chev}</button>`).join('')
-   :`<div class="empty">${seg==='holds'?'Nothing reserved. Choose Reserve at checkout to hold a custom board’s place in the shaping queue with a $250 deposit.':seg==='owned'?'Nothing ordered yet.':'Tap the heart on a board to save it here.'}<br><button class="pill buy" data-go="shop" style="margin-top:12px">Browse boards</button></div>`}</div>`;
+  <div class="seg" style="margin-top:14px">${[['designs','Designs'],['holds','Reserved'],['owned','Owned'],['liked','Liked']].map(([k,l])=>`<button class="${seg===k?'on':''}" data-qseg="${k}">${l}</button>`).join('')}</div>
+  ${seg==='designs'?designsQ():''}${seg==='designs'?'':`<div class="group" style="margin-top:12px">${rows.length||lp.length||la.length?la.map(x=>`<button class="row" data-likeart="${x.id}:${x.i}"><div class="thumb">${artBoardSVG(x.id,x.i)}</div><div class="grow"><b>${esc(x.b.name)} · “${esc(x.a.name)}”</b><small>${x.a.ed?'Edition of '+x.a.ed:'1 of 1'} · art by ${esc(artistOf(x.a))}</small></div><span class="val num">Auction</span>${I.chev}</button>`).join('')+lp.map(p=>`<button class="row" data-prod="${p.id}"><div class="thumb ${p.kind}">${thumbOf(p)}</div><div class="grow"><b>${esc(p.name)}</b><small>${esc(p.line||'')}</small></div><span class="val num">${p.soon?'Soon':money(p.price)}</span>${I.chev}</button>`).join('')+rows.map(b=>`<button class="row" data-open="${b.id}"><div class="thumb">${boardSVG(b)}</div><div class="grow"><b>${esc(b.name)}</b><small class="num">${dims(b)} · ${b.vol} L</small>${seg==='holds'&&RID[b.id]?`<small class="num" style="color:var(--accent)">${statusOf(RID[b.id])==='ready'?'Ready · balance due before it ships':`Reserved · ${money(RID[b.id].pay.perBoard||250)} deposit · ${(ST_STEPS.find(x=>x[0]===statusOf(RID[b.id]))||['',''])[1]}`}</small>`:''}</div><span class="val num">${money(b.price)}</span>${I.chev}</button>`).join('')
+   :`<div class="empty">${seg==='holds'?'Nothing reserved. Choose Reserve at checkout to hold a custom board’s place in the shaping queue with a $250 deposit.':seg==='owned'?'Nothing ordered yet.':'Tap the heart on a board to save it here.'}<br><button class="pill buy" data-go="shop" style="margin-top:12px">Browse boards</button></div>`}</div>`}`;
 };
 VIEW.me=()=>{
   const t=target(),p=Math.round(S.glass*100);
@@ -2564,7 +2569,7 @@ VIEW.me=()=>{
 
   <div class="groupLabel">Order documents</div>
   <div class="group">${fixOrders().slice().reverse().map(o=>`<button class="row" data-doc="o:${o.no}:so"><div class="grow"><b>SO-${o.no}</b><small>${new Date(o.at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})} · ${o.items.length} item${o.items.length>1?'s':''}</small>${o.items.some(i=>i.kind==='board')?`<small class="stChip">${ST_STEPS[stIdx(statusOf(o))][1]}</small>`:''}</div><span class="val num">${money(o.total)}</span>${I.chev}</button>`).join('')}<button class="row" data-doc="hist"><div class="grow"><b style="color:var(--accent)">Customer history profile</b><small>Every order, piece and preference in one sheet</small></div>${I.chev}</button>${SADMIN?`<button class="row" data-shopopen="1"><div class="grow"><b style="color:var(--accent)">Shop orders</b><small>Every customer order · set Shaping, Glassing, Sanding, Ready</small></div>${I.chev}</button>`:''}</div>
-  ${designsHTML()}
+  <div class="groupLabel">My designs</div><div class="group"><button class="row" data-qdesigns="1"><div class="grow"><b>${(S.saved||[]).length?(S.saved.length+' saved design'+(S.saved.length>1?'s':'')):'No saved designs yet'}</b><small>Your builds and notes are in Quiver → Designs</small></div>${I.chev}</button></div>
   ${policiesHTML()}
   <div class="groupLabel">Surfer profile</div>
   <div class="group">
@@ -3275,7 +3280,8 @@ document.addEventListener('click',e=>{
   if(d.bsort!==undefined&&t.dataset.bsort!==undefined){S.bsort=d.bsort;save();refresh();tone('tap');return}
   if(d.golu){const e=$('#lineup');if(e)window.scrollTo({top:e.getBoundingClientRect().top+scrollY-70,behavior:'smooth'});return}
   if(d.go){if(qOpen)closeQC();go(d.go);return}
-  if(d.likeart){const [id,i]=d.likeart.split(':');if(sheetKind)closeSheet();setTimeout(()=>{openSheet('detail',id);artPick(id,+i,1)},sheetKind?320:0);return}
+  if(d.qdesigns){window._qseg='designs';go('quiver');return}
+   if(d.likeart){const [id,i]=d.likeart.split(':');if(sheetKind)closeSheet();setTimeout(()=>{openSheet('detail',id);artPick(id,+i,1)},sheetKind?320:0);return}
    if(d.likeadd){const k=d.likeadd,it=BY[k]||PROD[k];if(it&&!S.cart.includes(k)){S.cart.push(k);if(BY[k])delete S.holds[k];save();tone('buy');island(it.name+' added to bag','buy');refresh();if(sheetKind==='bag')renderSheet()}return}
    if(d.buy){if(S.cart.includes(d.buy)){openQC();return}buy(d.buy,t);return}
   
@@ -5241,9 +5247,9 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 9 · 11:20 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 9 · 11:50 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
-  VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a></p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}</p>`};
+  VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a></p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
   try{typeof render==='function'&&render()}catch(e){}})();
 
@@ -5533,6 +5539,116 @@ window.RELEASE_WIN=window.RELEASE_WIN||{};          // e.g. {'cb-genesis':{start
   const tryHash = () => { if (location.hash === '#likes') fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json()).then(m => { if (m && m.owner) open(); else alert('Sign in as the owner first to see likes.'); }).catch(() => {}); };
   window.addEventListener('hashchange', tryHash); setTimeout(tryHash, 1500);
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-likeslist]'); if (b) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
+})();
+</script>
+<script>
+/* Designs: notes on saved board designs, "Send to ESCN" (emails the shop the design, specs and notes),
+   and the owner's "Designs" list of everything customers have sent. */
+(function () {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const okEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v || '');
+  const find = k => (S.saved || []).find(x => x.key === k);
+  const persist = () => { try { save(); } catch (e) {} try { refresh(); } catch (e) {} };
+
+  // picture of the design (deck and bottom) for the email
+  async function designPNG(d) {
+    const cfg = { id: d.id, cfg: { cst: d.cst, ord: d.ord } };
+    const sv = [withCfg(cfg, b => boardSVG(custB(sizedB(b)), { cust: true })), withCfg(cfg, b => boardSVG(custB(sizedB(b)), { cust: true, bottom: true }))];
+    const cache = {};
+    const toData = async u => cache[u] || (cache[u] = await new Promise(async r => { const bl = await (await fetch(u)).blob(); const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(bl); }));
+    const one = async svg => {
+      for (const m of [...svg.matchAll(/href="(blob:[^"]+)"/g)]) { try { svg = svg.split(m[1]).join(await toData(m[1])); } catch (e) {} }
+      const vb = (/viewBox="([^"]+)"/.exec(svg) || [, '0 0 100 300'])[1].trim().split(/[\s,]+/).map(Number);
+      svg = svg.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"');
+      const img = new Image(); img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); await img.decode(); return { img, vb };
+    };
+    const A = await one(sv[0]), B = await one(sv[1]), H = 720, wa = H * A.vb[2] / A.vb[3], wb = H * B.vb[2] / B.vb[3];
+    const c = document.createElement('canvas'); c.width = Math.round(wa + wb + 110); c.height = H + 50; const x = c.getContext('2d');
+    x.fillStyle = '#e1f1eb'; x.fillRect(0, 0, c.width, c.height); x.drawImage(A.img, 35, 25, wa, H); x.drawImage(B.img, 75 + wa, 25, wb, H);
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+  window.ESCN_designPNG = designPNG;
+
+  function sheet(title, inner) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center';
+    wrap.innerHTML = `<div style="width:100%;max-width:560px;max-height:90vh;overflow:auto;background:#1b2e2a;color:#f3ead8;border-radius:22px 22px 0 0;padding:18px 18px 28px;font:16px/1.45 -apple-system,system-ui,sans-serif"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:19px">${title}</b><button data-x style="background:transparent;border:1px solid rgba(255,255,255,.3);color:inherit;border-radius:999px;padding:7px 14px;font-size:15px">Close</button></div><div data-body>${inner}</div></div>`;
+    wrap.addEventListener('click', e => { if (e.target === wrap || (e.target.hasAttribute && e.target.hasAttribute('data-x'))) wrap.remove(); });
+    document.body.appendChild(wrap);
+    return wrap;
+  }
+  const field = 'width:100%;box-sizing:border-box;margin:4px 0 12px;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.25);color:inherit;font:16px -apple-system,system-ui,sans-serif';
+  const btn = 'width:100%;padding:14px;border:0;border-radius:999px;background:#d9893f;color:#1b1209;font:700 17px -apple-system,system-ui,sans-serif';
+  const label = 'font-size:14px;opacity:.8';
+  const PH = 'What do you want on it? A little more tail rocker, your dog’s name by the fin, a color like your old truck…';
+
+  function notes(k) {
+    const d = find(k); if (!d) return;
+    const w = sheet('Notes · ' + esc(d.name), `<p style="${label};margin:0 0 6px">Anything the designer can’t show. Only you see these until you send the design to ESCN.</p><textarea data-n rows="6" maxlength="3000" style="${field}" placeholder="${esc(PH)}">${esc(d.note || '')}</textarea><button data-save style="${btn}">Save notes</button>`);
+    const ta = w.querySelector('[data-n]'); setTimeout(() => ta.focus(), 50);
+    w.querySelector('[data-save]').addEventListener('click', () => { d.note = ta.value.trim(); persist(); w.remove(); try { island('Notes saved'); } catch (e) {} });
+  }
+
+  async function send(k) {
+    const d = find(k); if (!d) return;
+    const cu = S.cprof || {}, em = cu.email || localStorage.getItem('escn_notify_email') || '';
+    const w = sheet('Send to ESCN', `<div data-pic style="background:#e1f1eb;border-radius:14px;min-height:120px;display:grid;place-items:center;color:#50493a;margin-bottom:12px">Drawing your board…</div>
+      <p style="margin:0 0 12px"><b>${esc(d.name)}</b><br><span style="${label}">${esc(BY[d.id] ? BY[d.id].name : '')} · the shop gets the picture, every spec and your notes</span></p>
+      <label style="${label}">Your name<input data-name autocomplete="name" style="${field}" value="${esc(cu.name || '')}"></label>
+      <label style="${label}">Email for our reply<input data-email type="email" inputmode="email" autocomplete="email" style="${field}" value="${esc(em)}" placeholder="you@example.com"></label>
+      <label style="${label}">Notes for the shaper<textarea data-note rows="5" maxlength="3000" style="${field}" placeholder="${esc(PH)}">${esc(d.note || '')}</textarea></label>
+      <p data-err style="color:#ffb4a0;margin:0 0 10px;display:none"></p>
+      <button data-dsgo style="${btn}">Send to ESCN</button>
+      <p style="${label};font-size:13px;margin:10px 2px 0">We reply by email with questions and a quote. Nothing is charged until you decide to order.</p>`);
+    let img = '';
+    designPNG(d).then(u => { img = u; const p = w.querySelector('[data-pic]'); if (p) p.innerHTML = `<img src="${u}" alt="" style="width:100%;border-radius:14px;display:block">`; }).catch(() => { const p = w.querySelector('[data-pic]'); if (p) p.style.display = 'none'; });
+    const go = w.querySelector('[data-dsgo]'), err = w.querySelector('[data-err]');
+    go.addEventListener('click', async () => {
+      const name = w.querySelector('[data-name]').value.trim(), email = w.querySelector('[data-email]').value.trim(), note = w.querySelector('[data-note]').value.trim();
+      if (!okEmail(email)) { err.textContent = 'Please enter an email so we can reply.'; err.style.display = 'block'; return; }
+      err.style.display = 'none'; go.disabled = true; go.textContent = 'Sending…';
+      d.note = note; S.cprof = Object.assign({}, S.cprof || {}, { name: name || (S.cprof || {}).name, email }); try { localStorage.setItem('escn_notify_email', email); } catch (e) {}
+      try {
+        if (!img) { try { img = await designPNG(d); } catch (e) {} }
+        let code = ''; try { code = await designCode(d); } catch (e) {}
+        let spec = ''; try { spec = withCfg({ id: d.id, cfg: { cst: d.cst, ord: d.ord } }, b => specLines(buildSpec(b)).join('\n')); } catch (e) {}
+        const r = await fetch('/api/design-request', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name, email, note, design: d.name, model: BY[d.id] ? BY[d.id].name : '', spec, code: /^D[A-Z0-9]{4,10}$/.test(code) ? code : '', img }) });
+        if (!r.ok) throw new Error(r.status === 429 ? 'You’ve sent a lot today. Please try again tomorrow, or email info@escnewport.com.' : 'Could not send. Check your connection and try again.');
+        d.sentAt = Date.now(); persist();
+        w.querySelector('[data-body]').innerHTML = `<div style="text-align:center;padding:10px 4px 6px"><div style="font-size:42px">✓</div><p style="font-size:18px;margin:6px 0"><b>Sent to ESCN</b></p><p style="opacity:.85;margin:0 0 16px">We emailed a copy to ${esc(email)}. We’ll reply there with any questions and a quote.</p><button data-x style="${btn}">Done</button></div>`;
+      } catch (e) { go.disabled = false; go.textContent = 'Send to ESCN'; err.textContent = e.message || 'Could not send.'; err.style.display = 'block'; }
+    });
+  }
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-dsnote],[data-dssend]'); if (!t) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    if (t.hasAttribute('data-dsnote')) notes(t.getAttribute('data-dsnote')); else send(t.getAttribute('data-dssend'));
+  }, true);
+
+  /* Owner: every design customers have sent */
+  async function openList() {
+    const w = sheet('Design requests', 'Loading…'), body = w.querySelector('[data-body]');
+    try {
+      const r = await fetch('/api/list?p=requests&order=at&dir=desc&limit=200', { credentials: 'same-origin' });
+      if (!r.ok) throw new Error();
+      const L = (await r.json()).docs;
+      if (!L.length) { body.innerHTML = '<p style="opacity:.8">No designs yet. When a customer taps “Send to ESCN” on a saved design, it shows up here and in your info@ inbox.</p>'; return; }
+      body.innerHTML = `<p style="opacity:.75;margin:0 0 12px">${L.length} design${L.length > 1 ? 's' : ''}, newest first.</p>` + L.map(({ id, data: d }) => `
+        <div style="border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:12px 14px;margin-bottom:12px">
+          ${d.img ? `<img src="/d/${esc(id)}.jpg" alt="" loading="lazy" style="width:100%;border-radius:12px;display:block;margin-bottom:10px;background:#e1f1eb">` : ''}
+          <div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(d.design)}</b><span style="opacity:.6;white-space:nowrap">${new Date(d.at).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric' })}</span></div>
+          <div style="opacity:.8;font-size:14px">${esc(d.model)} · ${esc(d.name ? d.name + ' · ' : '')}${esc(d.email)}</div>
+          ${d.note ? `<p style="white-space:pre-wrap;background:rgba(0,0,0,.2);border-radius:10px;padding:10px 12px;margin:10px 0">${esc(d.note)}</p>` : '<p style="opacity:.6;margin:8px 0">No notes.</p>'}
+          <div style="display:flex;gap:8px;flex-wrap:wrap">${d.code ? `<a href="/?d=${esc(d.code)}#d=${esc(d.code)}" style="flex:1;text-align:center;padding:10px;border-radius:999px;border:1px solid rgba(255,255,255,.3);color:inherit;text-decoration:none">Open design</a>` : ''}<a href="mailto:${esc(d.email)}?subject=${encodeURIComponent('Your ESCN ' + d.design)}" style="flex:1;text-align:center;padding:10px;border-radius:999px;background:#d9893f;color:#1b1209;font-weight:700;text-decoration:none">Reply</a></div>
+        </div>`).join('');
+    } catch (e) { body.innerHTML = '<p>Only the signed-in owner can see design requests.</p>'; }
+  }
+  window.ESCN_openDesigns = openList;
+  const tryHash = () => { if (location.hash === '#designs') fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json()).then(m => { if (m && m.owner) openList(); else alert('Sign in as the owner first to see design requests.'); }).catch(() => {}); };
+  window.addEventListener('hashchange', tryHash); setTimeout(tryHash, 1500);
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-designslist]'); if (b) { e.preventDefault(); e.stopPropagation(); openList(); } }, true);
 })();
 </script>
 </body></html>

@@ -22,6 +22,7 @@ export default {
       if (url.pathname === '/owner') return ownerSignIn(req, env, url);
       if (url.pathname === '/owner/signout') return ownerSignOut(req, env);
       if (url.pathname === '/unsubscribe') return await unsubscribe(req, env, url);
+      if (url.pathname.startsWith('/d/')) return await designImage(env, url);
       if (url.pathname.startsWith('/api/')) return await api(req, env, url);
       return env.ASSETS.fetch(req);
     } catch (e) {
@@ -204,6 +205,7 @@ async function api(req, env, url) {
 async function route(req, env, url, me) {
   const m = req.method;
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
+  if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
   if (url.pathname === '/api/likes' && m === 'GET') {
     // owner only: how many people like each piece (no names or emails are kept)
     if (!me.owner) return json({ error: 'not_granted' }, 403);
@@ -374,6 +376,56 @@ async function notifyEmails(env, me, d, docId) {
     text: `${d.email} wants the ${name}.\n\nEveryone waiting (${results.length}):\n${results.map(r => '- ' + r.email).join('\n')}\n\nNotify list: https://escnewport.com/#notify`,
   });
   await audit(env, 'system', 'email-sent', 'notify', d.item);
+}
+
+/* ---------------- "Send to ESCN": a customer sends a saved board design with notes ---------------- */
+const okEmail = v => typeof v === 'string' && v.length < 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+async function designRequest(req, env, me) {
+  const text = await req.text();
+  if (text.length > MAX_DOC) return json({ error: 'too_large' }, 413);
+  let b; try { b = JSON.parse(text || '{}'); } catch { return json({ error: 'bad_json' }, 400); }
+  if (!okEmail(b.email)) return json({ error: 'email' }, 400);
+  const recent = await env.DB.prepare("SELECT COUNT(*) c FROM docs WHERE collection='requests' AND created_by=? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(me.uid).first();
+  if (recent && recent.c >= 8) return json({ error: 'too_many' }, 429);
+  const img = typeof b.img === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(b.img) && b.img.length < 700000 ? b.img : '';
+  const id = 'r' + Date.now().toString(36) + b64u(crypto.getRandomValues(new Uint8Array(9)));
+  const code = typeof b.code === 'string' && /^D[A-Z0-9]{4,10}$/.test(b.code) ? b.code : '';
+  const d = { name: str(b.name, 80), email: b.email, note: str(b.note, 3000), design: str(b.design, 100) || 'My design', model: str(b.model, 60), spec: str(b.spec, 5000), code, img: !!img, at: Date.now() };
+  await env.DB.prepare('INSERT INTO docs (collection,id,data,created_by) VALUES (?,?,?,?)').bind('requests', id, JSON.stringify(d), me.uid).run();
+  if (img) await env.DB.prepare('INSERT INTO docs (collection,id,data,created_by) VALUES (?,?,?,?)').bind('requestimg', id, JSON.stringify({ img }), me.uid).run();
+  await audit(env, me.uid, 'design-request', 'requests', id);
+  const job = designEmails(env, id, d).catch(e => audit(env, 'system', 'email-error', 'requests', String(e && e.message || e).slice(0, 200)));
+  if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job;
+  return json({ ok: true, id });
+}
+async function designImage(env, url) {
+  const m = /^\/d\/([A-Za-z0-9_\-]{8,60})\.(jpg|png)$/.exec(url.pathname);
+  if (!m) return new Response('Not found', { status: 404 });
+  const row = await env.DB.prepare("SELECT data FROM docs WHERE collection='requestimg' AND id=?").bind(m[1]).first();
+  if (!row) return new Response('Not found', { status: 404 });
+  const src = JSON.parse(row.data).img || '', i = src.indexOf(',');
+  const bin = Uint8Array.from(atob(src.slice(i + 1)), c => c.charCodeAt(0));
+  return new Response(bin, { headers: { 'content-type': src.slice(5, src.indexOf(';')), 'cache-control': 'public, max-age=31536000, immutable', 'x-robots-tag': 'noindex' } });
+}
+async function designEmails(env, id, d) {
+  const pic = d.img ? `<p style="margin:14px 0"><img src="https://escnewport.com/d/${id}.jpg" alt="${escH(d.design)}" width="460" style="width:100%;max-width:460px;height:auto;border-radius:12px;display:block"></p>` : '';
+  const note = d.note ? `<p style="white-space:pre-wrap;background:#e9f4f0;border-radius:12px;padding:12px 14px">${escH(d.note)}</p>` : '<p style="color:#7e7869">No notes added.</p>';
+  const open = d.code ? `<p><a href="https://escnewport.com/?d=${d.code}#d=${d.code}" style="color:#ae8942;font-weight:700">Open this design on escnewport.com</a></p>` : '';
+  const who = d.name ? `${escH(d.name)} (${escH(d.email)})` : escH(d.email);
+  await sendMail(env, {
+    to: SHOP.email, replyTo: d.email,
+    subject: `Design request: ${d.design}${d.model ? ' (' + d.model + ')' : ''} from ${d.name || d.email}`,
+    html: shell('New design request', `<p><b>${who}</b> sent a design: <b>${escH(d.design)}</b>${d.model ? ' · ' + escH(d.model) : ''}.</p>${pic}<p style="margin-bottom:4px"><b>Their notes</b></p>${note}${open}${d.spec ? `<p style="margin-bottom:4px"><b>Specs</b></p><pre style="white-space:pre-wrap;font:13px/1.45 Menlo,monospace;background:#e9f4f0;border-radius:12px;padding:12px 14px">${escH(d.spec)}</pre>` : ''}<p>Reply to this email to answer them directly. <a href="https://escnewport.com/#designs" style="color:#ae8942">All design requests</a></p>`),
+    text: `${d.name || ''} ${d.email} sent a design: ${d.design} ${d.model}\n\nNotes:\n${d.note || '(none)'}\n\n${d.code ? 'Open: https://escnewport.com/?d=' + d.code + '#d=' + d.code + '\n\n' : ''}Specs:\n${d.spec}`,
+  });
+  await sendMail(env, {
+    to: d.email,
+    subject: `We got your design: ${d.design}`,
+    html: shell('We got your design', `<p>Thanks${d.name ? ', ' + escH(d.name.split(' ')[0].replace(/\.+$/, '')) : ''}. Your <b>${escH(d.design)}</b> is with the ESCN shop in Newport Beach.</p>${pic}${d.note ? `<p style="margin-bottom:4px"><b>Your notes</b></p>${note}` : ''}<p>We'll look it over and reply to this email with any questions and a quote. Nothing is charged until you decide to order.</p>`),
+    text: `Thanks. Your ${d.design} is with the ESCN shop in Newport Beach.\n\n${d.note ? 'Your notes:\n' + d.note + '\n\n' : ''}We'll reply to this email with any questions and a quote. Nothing is charged until you decide to order.\n\nESCN Surfboards · escnewport.com`,
+  });
+  await audit(env, 'system', 'email-sent', 'requests', id);
 }
 
 async function audit(env, actor, action, collection = null, doc_id = null) {

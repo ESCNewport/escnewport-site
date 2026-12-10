@@ -39,3 +39,17 @@ env.EMAIL.send = async m => { if (m.headers) throw new Error('E_HEADER_NOT_ALLOW
 await call('PUT', '/api/doc?p=notify/soon-ap-cap_ccc', { item: 'soon-ap-cap', name: 'Griffin Flat-Brim Snapback', email: 'three@example.com', at: 3 });
 await new Promise(r => setTimeout(r, 50));
 console.log('fallback sent', sent.length - n0);
+
+// --- design request ---
+let nd = sent.length;
+const px = 'data:image/jpeg;base64,' + Buffer.from('fakejpeg').toString('base64');
+let dr = await call('POST', '/api/design-request', { name: 'R.S.', email: 'fan@example.com', note: 'More tail rocker <b>please</b>', design: 'Racemosa · summer', model: 'Racemosa', spec: 'Size: 5′10″', code: 'DABC123', img: px });
+await new Promise(r => setTimeout(r, 50));
+const dj = await dr.json();
+console.log('design request', dr.status, 'emails', sent.length - nd, sent.slice(nd).map(m => m.to + ' | ' + m.subject).join(' || '));
+console.log('note escaped', sent[nd].html.includes('&lt;b&gt;please'), 'img link', sent[nd].html.includes(`/d/${dj.id}.jpg`), 'open link', sent[nd].html.includes('#d=DABC123'), 'replyTo', sent[nd].replyTo);
+const im = await worker.fetch(new Request(`https://escnewport.com/d/${dj.id}.jpg`), env, { waitUntil: () => {} });
+console.log('image', im.status, im.headers.get('content-type'), Buffer.from(await im.arrayBuffer()).toString());
+let bad2 = await call('POST', '/api/design-request', { email: 'nope' }); console.log('bad email', bad2.status);
+let ls = await call('GET', '/api/list?p=requests'); console.log('visitor cannot list requests', ls.status);
+fs.writeFileSync('/tmp/mail_design.html', sent[nd].html); fs.writeFileSync('/tmp/mail_design_cust.html', sent[nd + 1].html);
