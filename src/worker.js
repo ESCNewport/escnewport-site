@@ -21,6 +21,7 @@ export default {
     try {
       if (url.pathname === '/owner') return ownerSignIn(req, env, url);
       if (url.pathname === '/owner/signout') return ownerSignOut(req, env);
+      if (url.pathname === '/unsubscribe') return await unsubscribe(req, env, url);
       if (url.pathname.startsWith('/api/')) return await api(req, env, url);
       return env.ASSETS.fetch(req);
     } catch (e) {
@@ -228,7 +229,7 @@ async function route(req, env, url, me) {
         .bind(coll, id, JSON.stringify(next), me.uid).run();
       if (me.owner) await audit(env, 'owner', merge ? 'update' : 'set', coll, id);
       if (coll === 'notify' && !existing && !merge) {
-        const job = notifyEmails(env, me, next).catch(e => audit(env, 'system', 'email-error', 'notify', String(e && e.message || e).slice(0, 200)));
+        const job = notifyEmails(env, me, next, id).catch(e => audit(env, 'system', 'email-error', 'notify', String(e && e.message || e).slice(0, 200)));
         if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job;
       }
       return json({ ok: true });
@@ -289,18 +290,68 @@ function shell(title, inner) {
 }
 async function sendMail(env, msg) {
   if (!env.EMAIL || !env.EMAIL.send) throw new Error('email_not_configured');
-  return env.EMAIL.send(Object.assign({ from: SHOP, replyTo: SHOP.email }, msg));
+  const full = Object.assign({ from: SHOP, replyTo: SHOP.email }, msg);
+  try { return await env.EMAIL.send(full); }
+  catch (e) {
+    // if the mail service ever refuses our list headers, still send the email without them
+    if (!full.headers) throw e;
+    await audit(env, 'system', 'email-header-retry', null, String(e && e.message || e).slice(0, 120));
+    delete full.headers;
+    return env.EMAIL.send(full);
+  }
 }
-async function notifyEmails(env, me, d) {
+async function unsubSig(env, id) {
+  const sig = await crypto.subtle.sign('HMAC', await key(env), new TextEncoder().encode('unsub:' + id));
+  return b64u(sig).slice(0, 24);
+}
+function page(title, body, status = 200) {
+  return new Response(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escH(title)} · ESCN</title></head><body style="margin:0;background:#e1f1eb;font:17px -apple-system,Helvetica,Arial,sans-serif;color:#50493a;padding:32px 16px">
+  <div style="max-width:440px;margin:0 auto;background:#daeae6;border-radius:18px;padding:24px 26px;text-align:left">
+  <div style="text-align:center"><img src="/email/griffin.png" width="40" height="44" alt=""></div>
+  <div style="font-family:Georgia,serif;font-size:26px;letter-spacing:4px;color:#ae8942;margin:10px 0 8px">ESCN</div>
+  <h2 style="margin:0 0 10px;font-size:20px">${escH(title)}</h2>${body}
+  <p style="margin-top:22px;font-size:14px"><a href="/" style="color:#ae8942">Back to escnewport.com</a></p></div></body></html>`,
+  { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+}
+async function unsubscribe(req, env, url) {
+  const n = url.searchParams.get('n') || '', t = url.searchParams.get('t') || '';
+  if (!ID_OK.test(n) || t !== await unsubSig(env, n)) return page('Link not valid', '<p>This unsubscribe link is not complete. Reply to any of our emails and we\'ll take you off the list.</p>', 400);
+  const row = await env.DB.prepare("SELECT data FROM docs WHERE collection='notify' AND id=?").bind(n).first();
+  const d = row ? JSON.parse(row.data) : null;
+  if (req.method === 'POST') {
+    if (d) {
+      await env.DB.prepare("DELETE FROM docs WHERE collection='notify' AND id=?").bind(n).run();
+      await audit(env, 'customer', 'unsubscribe', 'notify', n);
+      const name = d.name || d.item;
+      const left = await env.DB.prepare("SELECT COUNT(*) c FROM docs WHERE collection='notify' AND json_extract(data,'$.item')=?").bind(d.item).first();
+      const job = sendMail(env, {
+        to: SHOP.email, replyTo: d.email,
+        subject: `Unsubscribed: ${name} (${left ? left.c : 0} waiting)`,
+        html: shell('Someone left a Notify list', `<p><b>${escH(d.email)}</b> unsubscribed from the <b>${escH(name)}</b>.</p><p>${left ? left.c : 0} still waiting for it. <a href="https://escnewport.com/#notify" style="color:#ae8942">Open the Notify list</a></p>`),
+        text: `${d.email} unsubscribed from the ${name}. ${left ? left.c : 0} still waiting.\n\nNotify list: https://escnewport.com/#notify`,
+      }).catch(e => audit(env, 'system', 'email-error', 'notify', String(e && e.message || e).slice(0, 200)));
+      if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job;
+    }
+    // mail apps' one-tap unsubscribe posts here and only needs a 200
+    if ((await req.clone().text().catch(() => '')).includes('List-Unsubscribe=One-Click')) return new Response('ok');
+    return page("You're unsubscribed", `<p>${d ? `We won't email you about the <b>${escH(d.name || d.item)}</b>.` : "You're already off the list."}</p>`);
+  }
+  if (!d) return page("You're unsubscribed", "<p>You're already off the list. We won't email you about it.</p>");
+  return page('Unsubscribe?', `<p>Stop emails to <b>${escH(d.email)}</b> about the <b>${escH(d.name || d.item)}</b>?</p>
+  <form method="post"><button style="margin-top:6px;width:100%;padding:14px;border:0;border-radius:999px;background:#ae8942;color:#fff;font:600 17px -apple-system,Helvetica,Arial,sans-serif">Unsubscribe</button></form>`);
+}
+async function notifyEmails(env, me, d, docId) {
   // limit: at most 10 sign-up emails per browser per day
   const n = await env.DB.prepare("SELECT COUNT(*) c FROM docs WHERE collection='notify' AND created_by=? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(me.uid).first();
   if (n && n.c > 10) return;
   const name = d.name || d.item;
+  const unsub = `https://escnewport.com/unsubscribe?n=${encodeURIComponent(docId)}&t=${await unsubSig(env, docId)}`;
   await sendMail(env, {
     to: d.email,
+    headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
     subject: `You're on the list: ${name}`,
-    html: shell(`You're on the list`, `<p>Thanks for your interest in the <b>${escH(name)}</b>.</p><p>It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.</p><p style="color:#7e7869;font-size:14px">Didn't sign up? Just ignore this email, or reply and we'll take you off the list.</p>`),
-    text: `Thanks for your interest in the ${name}. It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.\n\nDidn't sign up? Ignore this email, or reply and we'll take you off the list.\n\nESCN Surfboards · escnewport.com`,
+    html: shell(`You're on the list`, `<p>Thanks for your interest in the <b>${escH(name)}</b>.</p><p>It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.</p><p style="color:#7e7869;font-size:14px">Didn't sign up, or changed your mind? <a href="${unsub}" style="color:#ae8942">Unsubscribe</a> and we won't email you about it.</p>`),
+    text: `Thanks for your interest in the ${name}. It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.\n\nDidn't sign up, or changed your mind? Unsubscribe: ${unsub}\n\nESCN Surfboards · escnewport.com`,
   });
   const { results } = await env.DB.prepare("SELECT json_extract(data,'$.email') email, created_at FROM docs WHERE collection='notify' AND json_extract(data,'$.item')=? ORDER BY created_at DESC LIMIT 200").bind(d.item).all();
   const list = results.map(r => `<li>${escH(r.email)} <span style="color:#7e7869">· ${escH(laDate(r.created_at))}</span></li>`).join('');
