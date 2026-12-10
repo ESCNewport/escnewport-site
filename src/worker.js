@@ -305,7 +305,7 @@ function shell(title, inner) {
   <tr><td style="padding:10px 26px 8px;font-family:Georgia,serif;font-size:26px;letter-spacing:4px;color:#ae8942">ESCN</td></tr>
   <tr><td style="padding:0 26px 6px;font-size:20px;font-weight:700;color:#50493a">${escH(title)}</td></tr>
   <tr><td style="padding:6px 26px 26px;font-size:16px;line-height:1.55;color:#50493a">${inner}</td></tr>
-  <tr><td style="padding:14px 26px 22px;border-top:1px solid #c3d4cf;font-size:13px;color:#7e7869">ESCN Surfboards · Newport Beach, California · <a href="https://escnewport.com" style="color:#ae8942">escnewport.com</a></td></tr>
+  <tr><td style="padding:14px 26px 22px;border-top:1px solid #c3d4cf;font-size:13px;color:#7e7869">ESCN Surfboards · 864 Production Pl., Newport Beach, CA 92663 · <a href="https://escnewport.com" style="color:#ae8942">escnewport.com</a></td></tr>
   </table></td></tr></table></body></html>`;
 }
 async function sendMail(env, msg) {
@@ -373,7 +373,7 @@ async function notifyEmails(env, me, d, docId) {
     headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
     subject: `You're on the list: ${name}`,
     html: shell(`You're on the list`, `<p>Thanks for your interest in the <b>${escH(name)}</b>.</p><p>It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.</p><p style="color:#7e7869;font-size:14px">Didn't sign up, or changed your mind? <a href="${unsub}" style="color:#ae8942">Unsubscribe</a> and we won't email you about it.</p>`),
-    text: `Thanks for your interest in the ${name}. It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.\n\nDidn't sign up, or changed your mind? Unsubscribe: ${unsub}\n\nESCN Surfboards · escnewport.com`,
+    text: `Thanks for your interest in the ${name}. It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.\n\nDidn't sign up, or changed your mind? Unsubscribe: ${unsub}\n\nESCN Surfboards · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
   });
   const { results } = await env.DB.prepare("SELECT json_extract(data,'$.email') email, created_at FROM docs WHERE collection='notify' AND json_extract(data,'$.item')=? ORDER BY created_at DESC LIMIT 200").bind(d.item).all();
   const list = results.map(r => `<li>${escH(r.email)} <span style="color:#7e7869">· ${escH(laDate(r.created_at))}</span></li>`).join('');
@@ -432,7 +432,7 @@ async function designEmails(env, id, d) {
     to: d.email,
     subject: `We got your design: ${d.design}`,
     html: shell('We got your design', `<p>Thanks${d.name ? ', ' + escH(d.name.split(' ')[0].replace(/\.+$/, '')) : ''}. Your <b>${escH(d.design)}</b> is with the ESCN shop in Newport Beach.</p>${pic}${d.note ? `<p style="margin-bottom:4px"><b>Your notes</b></p>${note}` : ''}<p>We'll look it over and reply to this email with any questions and a quote. Nothing is charged until you decide to order.</p>`),
-    text: `Thanks. Your ${d.design} is with the ESCN shop in Newport Beach.\n\n${d.note ? 'Your notes:\n' + d.note + '\n\n' : ''}We'll reply to this email with any questions and a quote. Nothing is charged until you decide to order.\n\nESCN Surfboards · escnewport.com`,
+    text: `Thanks. Your ${d.design} is with the ESCN shop in Newport Beach.\n\n${d.note ? 'Your notes:\n' + d.note + '\n\n' : ''}We'll reply to this email with any questions and a quote. Nothing is charged until you decide to order.\n\nESCN Surfboards · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
   });
   await audit(env, 'system', 'email-sent', 'requests', id);
 }
@@ -475,7 +475,7 @@ async function quoteEmail(env, id, d, reminder) {
     to: d.email,
     subject: reminder ? `Your ${d.design} is still waiting` : `Your ESCN quote: ${d.design} · ${usd(d.quote.price)}`,
     html: shell(reminder ? 'Still thinking it over?' : 'Your quote', `${head}${pic}${note}${price}${await quoteButtons(env, id, d)}<p style="color:#7e7869;font-size:14px">Each button opens your exact design in the bag with that payment option ready. Custom boards take 4–8 weeks. The deposit is fully refundable until shaping starts. Questions? Just reply to this email.</p>${stop}`),
-    text: `${reminder ? 'Your ' + d.design + ' is still waiting.' : 'Your ESCN quote for ' + d.design + '.'}\n\nBoard: ${usd(d.quote.price)}\nShipping: ${usd(SHIP_BOARD)}\nTotal: ${usd(d.quote.price + SHIP_BOARD)}\n${d.quote.note ? '\n' + d.quote.note + '\n' : ''}\nReserve for ${usd(DEPOSIT)}: https://escnewport.com/?q=${id}&t=${await sig(env, 'quote:' + id)}&pay=dep\n\nQuestions? Reply to this email.`,
+    text: `${reminder ? 'Your ' + d.design + ' is still waiting.' : 'Your ESCN quote for ' + d.design + '.'}\n\nBoard: ${usd(d.quote.price)}\nShipping: ${usd(SHIP_BOARD)}\nTotal: ${usd(d.quote.price + SHIP_BOARD)}\n${d.quote.note ? '\n' + d.quote.note + '\n' : ''}\nReserve for ${usd(DEPOSIT)}: https://escnewport.com/?q=${id}&t=${await sig(env, 'quote:' + id)}&pay=dep\n\nQuestions? Reply to this email.\n\nESCN Surfboards · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
   });
 }
 async function sendQuote(req, env, me) {
