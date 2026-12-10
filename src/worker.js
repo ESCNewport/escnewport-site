@@ -638,7 +638,7 @@ PICK|<catalog id>|<size number i>|<why: two short friendly sentences for this ri
 TIP|<one short practical tip>
 SHOP|<yes if the rider's needs are unusual and the shaper should weigh in, otherwise no>
 Never invent models, sizes or prices.`;
-  const msgs = [{ role: 'system', content: sys + `\nThe "id" field must be exactly one of: ${catalog.map(c => c.id).join(', ')}. The "size" field is the number i from that board's sizes list.` }, { role: 'user', content: JSON.stringify({ rider, catalog }) }];
+  const msgs = [{ role: 'system', content: sys + `\nThe catalog id must be exactly one of: ${catalog.map(c => c.id).join(', ')}. The size number is the i from that board's sizes list.` }, { role: 'user', content: JSON.stringify({ rider, catalog }) }];
   // match a pick to the catalog by id or by name (models sometimes answer with the name)
   const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const findC = p => { const keys = [p.id, p.board, p.model, p.name, p.board_id].filter(Boolean).map(norm); return catalog.find(c => keys.includes(norm(c.id))) || catalog.find(c => keys.includes(norm(c.name))); };
