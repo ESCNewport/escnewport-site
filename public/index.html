@@ -1867,7 +1867,7 @@ let SDB=null,SUSER=null,SUID=null,SADMIN=false;window._gal=[];window._shopOrders
 const shopLive=()=>!!(SDB&&SUID);
 (async()=>{try{const c=window.claude;if(!c||!c.use)return;SUSER=await c.use('user');SDB=await c.use('db');if(!SDB)return;
   SUID=SUSER?await SUSER.id():null;SADMIN=SUSER?!!(await SUSER.canEdit()):false;
-  if(SUID){SDB.collection('orders/'+SUID+'/list').onSnapshot(q=>{let ch=0;q.docs.forEach(d=>{const v=d.data()||{},o=(S.orders||[]).find(x=>x.no===d.id);if(o&&(o.status!==v.status||JSON.stringify(o.photos||{})!==JSON.stringify(v.photos||{}))){o.status=v.status;o.statusAt=v.statusAt;o.hist=v.hist;o.photos=v.photos||{};ch=1}});if(ch){save();if(S.tab==='me')refresh();if(sheetKind==='doc')renderSheet()}},()=>{})}
+  if(SUID){SDB.collection('orders/'+SUID+'/list').onSnapshot(q=>{let ch=0;q.docs.forEach(d=>{const v=d.data()||{},o=(S.orders||[]).find(x=>x.no===d.id);if(o&&(o.status!==v.status||o.balancePaid!==v.balancePaid||JSON.stringify(o.photos||{})!==JSON.stringify(v.photos||{}))){o.status=v.status;o.statusAt=v.statusAt;o.hist=v.hist;o.photos=v.photos||{};o.balancePaid=v.balancePaid;ch=1}});if(ch){save();if(S.tab==='me')refresh();if(sheetKind==='doc')renderSheet()}},()=>{})}
   SDB.collection('gallery').orderBy('at','desc').limit(40).onSnapshot(q=>{window._gal=q.docs.map(d=>Object.assign({id:d.id},d.data()));if(S.tab==='shop'&&(S.sseg||'boards')==='boards')refresh()},()=>{});
   if(S.tab==='me')refresh()}catch(e){}})();
 // strip uploaded artwork pictures when a document would be too big for the shared store
@@ -1902,7 +1902,7 @@ function shopSheet(){$('#sheetHead').innerHTML=`<button class="glassBtn glass" d
   const L=window._shopOrders||[];
   $('#sheetBody').innerHTML=!shopLive()?`<div class="empty">Shop orders appear here when the site runs on claude.ai with shared data turned on.</div>`:!SADMIN?`<div class="empty">Only the shop owner and editors can see all orders.</div>`:!L.length?`<div class="empty">No customer orders yet. Tap ↻ to refresh.</div>`:
    L.map(o=>`<div class="group shopOrd"><div class="row" style="display:block"><div class="optHead"><b>SO-${esc(o.no)}</b><span class="cap">${new Date(o.at).toLocaleDateString('en-US',{month:'short',day:'numeric'})} · ${money(o.total||0)}</span></div>
-     <small>${esc((o.cu&&o.cu.name)||'Customer')} · ${esc((o.cu&&o.cu.email)||'')} ${esc((o.cu&&o.cu.phone)||'')}</small><small>${(o.items||[]).map(it=>esc(it.name)).join(', ')}</small>
+     <small>${esc((o.cu&&o.cu.name)||'Customer')} · ${esc((o.cu&&o.cu.email)||'')} ${esc((o.cu&&o.cu.phone)||'')}</small><small>${(o.items||[]).map(it=>esc(it.name)).join(', ')}</small>${o.pay&&o.pay.mode==='deposit'?`<small style="color:var(--accent);font-weight:600">Reserved · ${money(o.pay.today||250)} deposit · ${o.balancePaid?'✓ balance paid':'balance '+money(o.pay.balance||0)+' due when ready'}</small>${o.balancePaid?'':`<div class="optChips" style="margin-top:6px"><button class="chip" data-balpaid="${esc(o.no)}">Mark balance paid</button></div>`}`:o.pay&&o.pay.mode!=='full'?`<small>${o.pay.mode==='monthly'?'Monthly plan (estimate)':o.pay.mode==='stablecoin'?'Pay in USDC':''}</small>`:''}
      <div class="optChips" style="margin-top:8px">${ST_STEPS.map(([k,l])=>`<button class="chip ${statusOf(o)===k?'on':''}" data-shopst="${esc(o.no)}:${k}">${l}</button>`).join('')}</div>
      <div class="optChips" style="margin-top:6px"><label class="chip">📷 Add photo · ${ST_STEPS[stIdx(statusOf(o))][1]}<input type="file" accept="image/*" data-ophoto="${esc(o.no)}:${statusOf(o)}" hidden></label>${Object.keys(o.photos||{}).length?`<span class="cap" style="align-self:center">${Object.keys(o.photos).length} photo${Object.keys(o.photos).length>1?'s':''} shared</span>`:''}</div>${photosHTML(o)}
      <div class="optChips" style="margin-top:6px"><button class="chip" data-doc="o:${esc(o.no)}:wo0">Work order</button><button class="chip" data-doc="o:${esc(o.no)}:so">Sales order</button>${o.cu&&o.cu.phone?`<a class="chip" href="sms:${encodeURIComponent(o.cu.phone)}?&body=${encodeURIComponent(stMsg(o))}" target="_blank" rel="noopener">Text customer</a>`:''}${o.cu&&o.cu.email?`<a class="chip" href="mailto:${encodeURIComponent(o.cu.email)}?subject=${encodeURIComponent('Your ESCN order SO-'+o.no)}&body=${encodeURIComponent(stMsg(o))}" target="_blank" rel="noopener">Email customer</a>`:''}</div></div></div>`).join('');
@@ -5262,9 +5262,9 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 12:40 AM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 10 · 1:10 AM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
-  VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}</p>`};
+  VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
   try{typeof render==='function'&&render()}catch(e){}})();
 
@@ -5753,6 +5753,19 @@ window.RELEASE_WIN=window.RELEASE_WIN||{};          // e.g. {'cb-genesis':{start
       else { btn.disabled = false; btn.textContent = 'Email quote'; err.textContent = 'Could not send. Try again.'; err.style.display = 'block'; }
     });
   }, true);
+})();
+</script>
+<script>
+/* Owner: Orders shortcut (owner line and /#orders) and "Mark balance paid" */
+(function(){
+  const openOrders=()=>{let n=0;const t=setInterval(()=>{n++;if((typeof SADMIN!=='undefined'&&SADMIN)||n>40){clearInterval(t);try{openSheet('shop');shopLoad()}catch(e){}}},150)};
+  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ordersopen]');if(b){e.preventDefault();e.stopPropagation();openOrders()}},true);
+  const tryHash=()=>{if(location.hash==='#orders')fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner)openOrders();else location.href='/owner/login'}).catch(()=>{})};
+  window.addEventListener('hashchange',tryHash);setTimeout(tryHash,1500);
+  document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-balpaid]');if(!b)return;e.preventDefault();e.stopPropagation();
+    const no=b.getAttribute('data-balpaid'),o=(window._shopOrders||[]).find(x=>x.no===no);if(!o)return;
+    if(!confirm('Mark the balance for SO-'+no+' as paid? The customer gets a "paid in full" email.'))return;
+    try{const at=Date.now();await SDB.doc('orders/'+o._uid+'/list/'+no).update({balancePaid:at});o.balancePaid=at;renderSheet();island('SO-'+no+' · balance paid','buy')}catch(err){island('Could not update that order')}},true);
 })();
 </script>
 </body></html>

@@ -19,6 +19,7 @@ export default {
     const url = new URL(req.url);
     env.__ctx = ctx;
     try {
+      if (url.pathname === '/owner/login') return await ownerLogin(req, env, url);
       if (url.pathname === '/owner') return ownerSignIn(req, env, url);
       if (url.pathname === '/owner/signout') return ownerSignOut(req, env);
       if (url.pathname === '/unsubscribe') return await unsubscribe(req, env, url);
@@ -121,7 +122,7 @@ async function useOwnerLink(env, token) {
 async function ownerSignIn(req, env, url) {
   const k = url && url.searchParams.get('k');
   const who = (k ? await useOwnerLink(env, k) : null) || await verifyAccess(req, env);
-  if (!who) return new Response(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><body style="font:17px -apple-system,system-ui,sans-serif;background:#16302b;color:#f3ead8;padding:40px 24px;text-align:center"><h2>Sign-in link expired</h2><p>This owner link has already been used or has expired. Ask for a new one.</p><p><a href="/" style="color:#e0a458">Back to the shop</a></p>`, { status: 403, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  if (!who) return new Response(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><body style="font:17px -apple-system,system-ui,sans-serif;background:#16302b;color:#f3ead8;padding:40px 24px;text-align:center"><h2>Sign-in link expired</h2><p>This owner link has already been used or has expired.</p><p><a href="/owner/login" style="color:#e0a458;font-weight:700">Email me a new sign-in link</a></p><p><a href="/" style="color:#e0a458">Back to the shop</a></p>`, { status: 403, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   const { s } = await session(req, env);
   s.owner = true; s.ownerEmail = who; s.ownerExp = Math.floor(Date.now() / 1000) + 30 * DAY;
   await audit(env, who, 'owner-signin');
@@ -248,6 +249,16 @@ async function route(req, env, url, me) {
         ON CONFLICT(collection,id) DO UPDATE SET data=excluded.data, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
         .bind(coll, id, JSON.stringify(next), me.uid).run();
       if (me.owner) await audit(env, 'owner', merge ? 'update' : 'set', coll, id);
+      if (/^orders\/[^/]+\/list$/.test(coll)) {
+        let job = null;
+        if (!existing && !merge) {
+          const n = await env.DB.prepare("SELECT COUNT(*) c FROM docs WHERE collection=? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(coll).first();
+          if (!(n && n.c > 10)) job = orderEmails(env, next);
+        }
+        else if (merge && me.owner && body.status && existing && body.status !== existing.status) job = statusEmail(env, next);
+        else if (merge && me.owner && body.balancePaid && existing && !existing.balancePaid) job = balanceEmail(env, next);
+        if (job) { job = job.catch(e => audit(env, 'system', 'email-error', coll, String(e && e.message || e).slice(0, 200))); if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job; }
+      }
       if (coll === 'notify' && !existing && !merge) {
         const job = notifyEmails(env, me, next, id).catch(e => audit(env, 'system', 'email-error', 'notify', String(e && e.message || e).slice(0, 200)));
         if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job;
@@ -533,6 +544,64 @@ async function quoteReminders(env) {
     catch (e) { await audit(env, 'system', 'email-error', 'requests', String(e && e.message || e).slice(0, 200)); }
   }
   return results.length;
+}
+
+/* ---------------- owner sign-in by email: a one-time link goes to the shop inbox only ---------------- */
+const OWNER_INBOX = 'info@escnewport.com';
+async function ownerLogin(req, env, url) {
+  if (req.method === 'POST') {
+    const o = req.headers.get('origin');
+    if (o && new URL(o).host !== url.host) return page('Not allowed', '<p>Please use the button on escnewport.com.</p>', 403);
+    const n = await env.DB.prepare("SELECT COUNT(*) c FROM audit WHERE action='owner-link-emailed' AND at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 hour')").first();
+    if (!(n && n.c >= 5)) {
+      const tok = b64u(crypto.getRandomValues(new Uint8Array(24)));
+      const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tok)))).map(b => b.toString(16).padStart(2, '0')).join('');
+      await env.DB.prepare('INSERT INTO owner_links (hash,label,expires_at) VALUES (?,?,?)').bind(h, 'email link', Date.now() + 30 * 60 * 1000).run();
+      await audit(env, 'system', 'owner-link-emailed');
+      const link = `https://escnewport.com/owner?k=${tok}`;
+      await sendMail(env, { to: OWNER_INBOX, subject: 'Your ESCN owner sign-in link',
+        html: shell('Owner sign-in', `<p>Tap to sign this phone or browser in as the ESCN owner for 30 days.</p><p style="margin:18px 0"><a href="${link}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:#ae8942;color:#fff;font-weight:700;text-decoration:none">Sign in as owner</a></p><p style="color:#7e7869;font-size:14px">The link works once and expires in 30 minutes. Open it in the browser you want signed in. If you didn't ask for this, ignore it: nobody can sign in without this email.</p>`),
+        text: `Sign in as the ESCN owner (works once, expires in 30 minutes):\n${link}` });
+    }
+    return page('Check your email', `<p>If this is the shop, a sign-in link is on its way to <b>info@escnewport.com</b>. It works once and expires in 30 minutes.</p><p style="font-size:15px;color:#7e7869">Open the email on this phone, in the browser you want signed in. In Mail, press and hold the button and choose Open in Brave or Safari if needed.</p>`);
+  }
+  return page('Owner sign-in', `<p>We'll email a one-time sign-in link to the shop inbox. Only the person who can read that inbox can sign in.</p><form method="post"><button style="margin-top:6px;width:100%;padding:14px;border:0;border-radius:999px;background:#ae8942;color:#fff;font:600 17px -apple-system,Helvetica,Arial,sans-serif">Email me a sign-in link</button></form>`);
+}
+
+/* ---------------- order emails: new order, build steps, balance received ---------------- */
+const STEP = { received: 'Order received', shaping: 'Shaping', glassing: 'Glassing', sanding: 'Sanding & finish', ready: 'Ready' };
+const payLabel = p => !p ? '' : p.mode === 'deposit' ? `Reserved · ${usd(p.today || 250)} today · balance ${usd(p.balance || 0)} when ready` : p.mode === 'monthly' ? `Monthly plan (estimate) · ${usd(p.downAmt || 0)} down` : p.mode === 'stablecoin' ? 'Pay in USDC' : 'Pay in full';
+const itemsHTML = o => `<ul style="padding-left:18px">${(o.items || []).map(it => `<li>${escH(it.name || '')}${it.kind === 'board' && it.L ? ` · ${escH(String(it.type || ''))}` : ''}${it.variant ? ' · ' + escH(it.variant) : ''}</li>`).join('')}</ul>`;
+const firstName = o => { const n = (o.cu && o.cu.name || '').split(' ')[0].replace(/\.+$/, ''); return n ? ' ' + escH(n) : ''; };
+async function orderEmails(env, o) {
+  const cu = o.cu || {}, total = usd(o.total || 0), pay = payLabel(o.pay);
+  await sendMail(env, { to: SHOP.email, replyTo: okEmail(cu.email) ? cu.email : SHOP.email,
+    subject: `New order SO-${o.no} · ${total}${o.pay && o.pay.mode === 'deposit' ? ' (reserved)' : ''}`,
+    html: shell(`New order SO-${escH(o.no)}`, `<p><b>${escH(cu.name || 'Customer')}</b>${cu.email ? ' · ' + escH(cu.email) : ''}${cu.phone ? ' · ' + escH(cu.phone) : ''}</p>${itemsHTML(o)}<p>Total <b>${total}</b>${pay ? '<br>' + escH(pay) : ''}</p>${cu.addr ? `<p style="white-space:pre-wrap;color:#7e7869">${escH(cu.addr)}</p>` : ''}<p><a href="https://escnewport.com/#orders" style="color:#ae8942;font-weight:700">Open Shop orders</a></p>`),
+    text: `New order SO-${o.no} · ${total}\n${cu.name || ''} ${cu.email || ''} ${cu.phone || ''}\n${(o.items || []).map(i => '- ' + i.name).join('\n')}\n${pay}` });
+  if (okEmail(cu.email)) await sendMail(env, { to: cu.email,
+    subject: `Your ESCN order SO-${o.no}`,
+    html: shell('Thanks for your order', `<p>Hi${firstName(o)}, we've got your order <b>SO-${escH(o.no)}</b>.</p>${itemsHTML(o)}<p>Total <b>${total}</b>${pay ? '<br>' + escH(pay) : ''}</p><p>Custom boards take 4–8 weeks. We'll email you as your board moves through shaping, glassing and finishing, and you can follow it anytime in <b>You › Orders</b> on escnewport.com.</p><p>Questions? Just reply to this email.</p>`),
+    text: `We've got your order SO-${o.no}. Total ${total}. ${pay}\nWe'll email you at each build step. Questions? Reply to this email.` });
+  await audit(env, 'system', 'email-sent', 'orders', o.no);
+}
+async function statusEmail(env, o) {
+  const cu = o.cu || {}; if (!okEmail(cu.email) || !STEP[o.status] || o.status === 'received') return;
+  const boards = (o.items || []).filter(i => i.kind === 'board').map(i => i.name).join(' and ') || 'order';
+  const due = o.status === 'ready' && o.pay && o.pay.mode === 'deposit' && !o.balancePaid;
+  const msg = { shaping: `Your ${escH(boards)} is on the shaping bench.`, glassing: `Your ${escH(boards)} is shaped and now being glassed.`, sanding: `Your ${escH(boards)} is in sanding and finishing, the last step before it's ready.`, ready: `Your ${escH(boards)} is finished and ready.` }[o.status];
+  await sendMail(env, { to: cu.email,
+    subject: o.status === 'ready' ? `Your ${boards} is ready` : `Your ${boards}: ${STEP[o.status]}`,
+    html: shell(STEP[o.status], `<p>Hi${firstName(o)}, ${msg}</p>${due ? `<p>The balance of <b>${usd(o.pay.balance || 0)}</b> is due before it ships or is picked up. Reply to this email and we'll arrange it.</p>` : o.status === 'ready' ? `<p>Reply to this email to set up shipping or pick-up at 864 Production Pl., Newport Beach.</p>` : ''}<p>Order SO-${escH(o.no)} · follow it anytime in <b>You › Orders</b> on <a href="https://escnewport.com" style="color:#ae8942">escnewport.com</a>.</p>`),
+    text: `${msg.replace(/<[^>]+>/g, '')}${due ? ' Balance ' + usd(o.pay.balance || 0) + ' is due before it ships. Reply to arrange it.' : ''} Order SO-${o.no}.` });
+  await audit(env, 'system', 'email-sent', 'orders', o.no + ':' + o.status);
+}
+async function balanceEmail(env, o) {
+  const cu = o.cu || {}; if (!okEmail(cu.email)) return;
+  await sendMail(env, { to: cu.email, subject: `Balance received · SO-${o.no}`,
+    html: shell('Paid in full', `<p>Hi${firstName(o)}, thanks. We've received the balance for order <b>SO-${escH(o.no)}</b>, and it's paid in full.</p><p>Reply to this email with any questions about shipping or pick-up.</p>`),
+    text: `Thanks. The balance for SO-${o.no} is received and your order is paid in full.` });
+  await audit(env, 'system', 'email-sent', 'orders', o.no + ':paid');
 }
 
 async function audit(env, actor, action, collection = null, doc_id = null) {
