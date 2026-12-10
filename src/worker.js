@@ -280,8 +280,9 @@ function shell(title, inner) {
   return `<!doctype html><html><body style="margin:0;background:#12261f;padding:24px 12px;font-family:-apple-system,Helvetica,Arial,sans-serif">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
   <table role="presentation" width="100%" style="max-width:520px;background:#1b2e2a;border-radius:18px;color:#f3ead8" cellpadding="0" cellspacing="0">
-  <tr><td style="padding:26px 26px 8px;font-family:Georgia,serif;font-size:26px;letter-spacing:4px;color:#e0b25a">ESCN</td></tr>
-  <tr><td style="padding:0 26px 6px;font-size:20px;font-weight:700">${escH(title)}</td></tr>
+  <tr><td align="center" style="padding:26px 26px 4px"><img src="https://escnewport.com/email/griffin.png" width="66" height="72" alt="ESCN" style="display:block;margin:0 auto;border:0"></td></tr>
+  <tr><td align="center" style="padding:0 26px 14px;font-family:Georgia,serif;font-size:24px;letter-spacing:6px;color:#e0b25a">ESCN</td></tr>
+  <tr><td align="center" style="padding:0 26px 6px;font-size:20px;font-weight:700">${escH(title)}</td></tr>
   <tr><td style="padding:6px 26px 26px;font-size:16px;line-height:1.55">${inner}</td></tr>
   <tr><td style="padding:14px 26px 22px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;color:#b9b19f">ESCN Surfboards · Newport Beach, California · <a href="https://escnewport.com" style="color:#e0b25a">escnewport.com</a></td></tr>
   </table></td></tr></table></body></html>`;
