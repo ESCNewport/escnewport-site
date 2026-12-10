@@ -140,7 +140,7 @@ ${look('BottomLook', 'bottom.jpg')}
       if (v.querySelector('[data-arview]')) return;
       const d = v.closest('.tz'), nm = (d.getAttribute('aria-label') || '').replace(/ design studio$/, '');
       const b = Object.values(BY).find(x => x && x.name === nm); if (!b) return;
-      const c = document.createElement('button'); c.setAttribute('data-arview', b.id); c.setAttribute('aria-label', 'See it life-size in your room');
+      const c = document.createElement('button'); c.setAttribute('data-arview', b.id); c.setAttribute('aria-label', 'See it life-size in your room (opens the camera)');
       c.textContent = 'AR'; c.style.cssText = 'font-weight:700;color:#e0b25a';
       v.appendChild(c);
     });
@@ -160,6 +160,7 @@ ${look('BottomLook', 'bottom.jpg')}
       if (canAR) { a.rel = 'ar'; a.href = url + '#allowsContentScaling=0'; a.appendChild(document.createElement('img')); }
       else { a.href = url; a.download = `${BY[id].name}-ESCN.usdz`; }
       document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+      if (canAR) setTimeout(() => island('Point at the floor and move your phone slowly. Pinch or drag to place it.'), 400);
       if (!canAR) island('Saved a 3D model. Open escnewport.com in Safari on an iPhone or iPad to see it in your room.');
     } catch (err) { island('Could not build the 3D view on this device'); }
     if (lbl) lbl.textContent = old;
