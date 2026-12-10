@@ -5,7 +5,7 @@
   let uid = null;
   const ready = fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json()).then(m => { uid = m && m.uid; }).catch(() => {});
   const safe = k => String(k).replace(/[^A-Za-z0-9_\-.]/g, '_').slice(0, 60);
-  const nameOf = id => { try { if (typeof BY !== 'undefined' && BY[id]) return BY[id].name; } catch (e) {} try { if (typeof PROD !== 'undefined' && PROD[id]) return PROD[id].name; } catch (e) {} return id; };
+  const nameOf = id => { try { const n = window.ESCN_likeName && window.ESCN_likeName(id); if (n) return n; } catch (e) {} try { if (typeof BY !== 'undefined' && BY[id]) return BY[id].name; } catch (e) {} try { if (typeof PROD !== 'undefined' && PROD[id]) return PROD[id].name; } catch (e) {} return id; };
   const likedNow = () => { try { return (typeof S !== 'undefined' && Array.isArray(S.liked)) ? S.liked : []; } catch (e) { return []; } };
   async function put(id, on) {
     await ready; if (!uid) return;
