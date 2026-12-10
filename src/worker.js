@@ -166,6 +166,11 @@ function canDoc(op, parts, me, existing, body) {
       return false;
     case 'gallery':
       return parts.length === 2 && op === 'get';
+    case 'likes':
+      // one like per browser per piece: the id ends with the visitor's own id; only the owner sees totals
+      if (parts.length !== 2 || !a.endsWith('__' + me.uid)) return false;
+      if (op === 'delete' || op === 'get') return true;
+      return op === 'set' && !!body && typeof body.item === 'string' && body.item.length < 80 && (body.name == null || (typeof body.name === 'string' && body.name.length < 120)) && Object.keys(body).every(k => ['item', 'name', 'at'].includes(k));
     case 'notify':
       // "Notify me" sign-ups: anyone can leave their email, only the owner can read the list
       return parts.length === 2 && op === 'set' && !!body && typeof body.email === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) && body.email.length < 200;
@@ -199,6 +204,12 @@ async function api(req, env, url) {
 async function route(req, env, url, me) {
   const m = req.method;
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
+  if (url.pathname === '/api/likes' && m === 'GET') {
+    // owner only: how many people like each piece (no names or emails are kept)
+    if (!me.owner) return json({ error: 'not_granted' }, 403);
+    const { results } = await env.DB.prepare("SELECT json_extract(data,'$.item') item, MAX(json_extract(data,'$.name')) name, COUNT(*) n, MAX(updated_at) last FROM docs WHERE collection='likes' GROUP BY item ORDER BY n DESC, last DESC LIMIT 500").all();
+    return json({ items: results });
+  }
 
   // writes must come from this site, not another one
   if (m !== 'GET' && m !== 'HEAD') {
