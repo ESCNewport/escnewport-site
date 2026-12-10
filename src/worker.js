@@ -273,6 +273,7 @@ async function route(req, env, url, me) {
 
 /* ---------------- email (Cloudflare Email Service, binding EMAIL) ---------------- */
 
+const laDate = t => { try { return new Date(t).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', year: 'numeric' }); } catch { return String(t).slice(0, 10); } };
 const SHOP = { email: 'info@escnewport.com', name: 'ESCNewport' };
 const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function shell(title, inner) {
@@ -301,7 +302,7 @@ async function notifyEmails(env, me, d) {
     text: `Thanks for your interest in the ${name}. It's still being made in Newport Beach. We'll email you once, as soon as it's ready to order.\n\nDidn't sign up? Ignore this email, or reply and we'll take you off the list.\n\nESCN Surfboards · escnewport.com`,
   });
   const { results } = await env.DB.prepare("SELECT json_extract(data,'$.email') email, created_at FROM docs WHERE collection='notify' AND json_extract(data,'$.item')=? ORDER BY created_at DESC LIMIT 200").bind(d.item).all();
-  const list = results.map(r => `<li>${escH(r.email)} <span style="color:#b9b19f">· ${escH(String(r.created_at).slice(0, 10))}</span></li>`).join('');
+  const list = results.map(r => `<li>${escH(r.email)} <span style="color:#b9b19f">· ${escH(laDate(r.created_at))}</span></li>`).join('');
   await sendMail(env, {
     to: SHOP.email,
     replyTo: d.email,
