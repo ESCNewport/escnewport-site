@@ -28,5 +28,6 @@
     { "name": "EMAIL", "allowed_sender_addresses": ["info@escnewport.com"] }
   ],
   "observability": { "enabled": true },
-  "triggers": { "crons": ["21 17 * * *"] }
+  "triggers": { "crons": ["21 17 * * *"] },
+  "ai": { "binding": "AI" }
 }

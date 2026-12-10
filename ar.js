@@ -134,13 +134,26 @@ ${look('BottomLook', 'bottom.jpg')}
     return usdz([['board.usda', new TextEncoder().encode(usda)], ['deck.jpg', D.bytes], ['bottom.jpg', B.bytes]]);
   }
   window.ESCN_buildUSDZ = buildUSDZ;
+  // add an "AR" chip to the 3D design studio's view switcher
+  const addChip = () => {
+    document.querySelectorAll('.tz[role=dialog] .tzViews').forEach(v => {
+      if (v.querySelector('[data-arview]')) return;
+      const d = v.closest('.tz'), nm = (d.getAttribute('aria-label') || '').replace(/ design studio$/, '');
+      const b = Object.values(BY).find(x => x && x.name === nm); if (!b) return;
+      const c = document.createElement('button'); c.setAttribute('data-arview', b.id); c.setAttribute('aria-label', 'See it life-size in your room');
+      c.textContent = 'AR'; c.style.cssText = 'font-weight:700;color:#e0b25a';
+      v.appendChild(c);
+    });
+  };
+  new MutationObserver(addChip).observe(document.documentElement, { childList: true, subtree: true });
+
   const canAR = (() => { try { return document.createElement('a').relList.supports('ar'); } catch (e) { return false; } })();
   document.addEventListener('click', async e => {
     const t = e.target.closest && e.target.closest('[data-arview]'); if (!t) return;
     e.preventDefault(); e.stopPropagation();
     const id = t.getAttribute('data-arview'); if (!BY[id]) return;
     const lbl = t.querySelector('small'), old = lbl ? lbl.textContent : '';
-    if (lbl) lbl.textContent = 'Building your board in 3D…';
+    if (lbl) lbl.textContent = 'Building your board in 3D…'; else island('Building your board in 3D…');
     try {
       const blob = await buildUSDZ(id), url = URL.createObjectURL(blob);
       const a = document.createElement('a');

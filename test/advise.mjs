@@ -1,0 +1,24 @@
+// Quotes: owner sends a quote, customer opens it, orders, reminders, stop link. Fake email service.
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../src/worker.js';
+const sq = new DatabaseSync(':memory:'); sq.exec(fs.readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+const D1 = { prepare(sql) { let a = []; const st = { bind(...x) { a = x; return st; }, async first() { return sq.prepare(sql).get(...a) ?? null; }, async all() { return { results: sq.prepare(sql).all(...a) }; }, async run() { const r = sq.prepare(sql).run(...a); return { meta: { changes: r.changes } }; } }; return st; } };
+const kv = new Map([['session_key', btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))]]); const sent = [];
+const env = { DB: D1, CONFIG: { get: async k => kv.get(k) ?? null, put: async (k, v) => kv.set(k, v) }, EMAIL: { send: async m => { sent.push(m); return { messageId: 'm' + sent.length }; } } };
+const ctx = { waitUntil: () => {} }, tick = () => new Promise(r => setTimeout(r, 30));
+const jar = () => { let c = ''; return async (m, p, body) => { const r = await worker.fetch(new Request('https://escnewport.com' + p, { method: m, redirect: 'manual', headers: Object.assign({ cookie: c }, body ? { 'content-type': 'application/json' } : {}), body: body && JSON.stringify(body) }), env, ctx); const sc = r.headers.get('set-cookie'); if (sc) c = sc.split(';')[0]; return r; }; };
+let fails = 0; const ok = (n, c, g) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' -> ' + JSON.stringify(g))); if (!c) fails++; };
+const C = jar(), O = jar();
+sq.prepare('INSERT INTO owner_links (hash,label,expires_at) VALUES (?,?,?)').run(createHash('sha256').update('owner-token-abcdefghijklmnop').digest('hex'), 'test', Date.now() + 864e5);
+env.AI = { run: async (m, i) => ({ response: JSON.stringify({ picks: [{ id: 'made-up', size: 0, why: 'x' }, { id: 'elastica', size: 9, why: 'Great for small days.' }, { id: 'racemosa', size: 2, why: 'Fast twin.' }], tip: 'Go surf.', ask_shop: false }) }) };
+const catalog = [{ id: 'elastica', name: 'Elastica', sizes: [{ d: '5′4″', V: 25.7 }, { d: '5′6″', V: 27.8 }] }, { id: 'racemosa', name: 'Racemosa', sizes: [{ d: 'a', V: 1 }, { d: 'b', V: 2 }, { d: 'c', V: 3 }] }];
+let r = await C('POST', '/api/advise', { rider: { weight: 175, wants: 'fun' }, catalog }); let j = await r.json();
+ok('advice returned', r.status === 200 && j.picks.length === 2, j);
+ok('invented boards dropped', !j.picks.some(p => p.id === 'made-up'));
+ok('bad size index cleared', j.picks[0].id === 'elastica' && j.picks[0].size === null && j.picks[1].size === 2, j.picks);
+env.AI = { run: async () => { throw new Error('down'); } };
+r = await C('POST', '/api/advise', { rider: {}, catalog }); ok('AI down handled', r.status === 502);
+delete env.AI; r = await C('POST', '/api/advise', { rider: {}, catalog }); ok('no AI binding handled', r.status === 503);
+console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

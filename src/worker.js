@@ -211,6 +211,7 @@ async function route(req, env, url, me) {
   const m = req.method;
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
   if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
+  if (url.pathname === '/api/advise' && m === 'POST') return advise(req, env, me);
   if (url.pathname === '/api/quote' && m === 'POST') return sendQuote(req, env, me);
   if (url.pathname === '/api/quote-view' && m === 'GET') return quoteView(env, url);
   if (url.pathname === '/api/quote-ordered' && m === 'POST') return quoteOrdered(req, env);
@@ -602,6 +603,41 @@ async function balanceEmail(env, o) {
     html: shell('Paid in full', `<p>Hi${firstName(o)}, thanks. We've received the balance for order <b>SO-${escH(o.no)}</b>, and it's paid in full.</p><p>Reply to this email with any questions about shipping or pick-up.</p>`),
     text: `Thanks. The balance for SO-${o.no} is received and your order is paid in full.` });
   await audit(env, 'system', 'email-sent', 'orders', o.no + ':paid');
+}
+
+/* ---------------- AI shaper's assistant: rider info + this site's catalog -> a model and size ---------------- */
+const AI_MODELS = ['@cf/zai-org/glm-5.3-flash', '@cf/qwen/qwen3.8-27b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+async function advise(req, env, me) {
+  if (!env.AI) return json({ error: 'not_configured' }, 503);
+  const text = await req.text(); if (text.length > 60000) return json({ error: 'too_large' }, 413);
+  let b; try { b = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
+  const n = await env.DB.prepare("SELECT COUNT(*) c FROM audit WHERE actor=? AND action='advise' AND at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(me.uid).first();
+  if (n && n.c >= 25) return json({ error: 'too_many' }, 429);
+  const r = b.rider || {}, cat = Array.isArray(b.catalog) ? b.catalog.slice(0, 40) : [];
+  const rider = { weight_lb: +r.weight || null, height: str(r.height, 20), level: str(r.level, 30), waves: str(r.waves, 300), boards_now: str(r.now, 300), wants: str(r.wants, 600) };
+  const catalog = cat.map(c => ({ id: str(c.id, 30), name: str(c.name, 40), type: str(c.type, 40), category: str(c.cat, 40), fins: str(c.fins, 20), about: str(c.blurb, 260), sizes: (Array.isArray(c.sizes) ? c.sizes.slice(0, 10) : []).map((z, i) => ({ i, size: str(z.d, 30), liters: +z.V || 0 })) }));
+  const sys = `You are the shaper's assistant for ESCN Surfboards in Newport Beach, California. Recommend boards ONLY from the catalog JSON.
+Use sound surfboard sizing: volume guide in liters ≈ weight in kg × (beginner 0.65–0.9, novice 0.5–0.6, intermediate 0.42–0.48, advanced 0.36–0.42, expert 0.33–0.37); add volume for small or mushy waves, older or less-fit riders and cold water; less for steep or powerful waves. Longboards and mid-lengths suit beginners and small waves; fish and twins suit small-to-medium waves and fun; shortboards suit good waves and advanced surfers; step-ups and guns suit big waves.
+Answer with JSON only: {"picks":[{"id":"<catalog id>","size":<size index i>,"why":"<2 short sentences, friendly, specific to this rider>"}],"tip":"<one short practical tip>","ask_shop":<true if the rider's needs are unusual and the shaper should weigh in>}. Give 1 to 3 picks, best first. Never invent models, sizes or prices.`;
+  const msgs = [{ role: 'system', content: sys }, { role: 'user', content: JSON.stringify({ rider, catalog }) }];
+  let out = null, used = '';
+  for (const model of AI_MODELS) {
+    try {
+      const res = await env.AI.run(model, { messages: msgs, max_tokens: 700, temperature: 0.3, response_format: { type: 'json_object' } });
+      const raw = typeof res.response === 'string' ? res.response : res.response ? JSON.stringify(res.response) : (res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content) || '';
+      const j = typeof res.response === 'object' && res.response ? res.response : JSON.parse((raw.match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      if (j && Array.isArray(j.picks) && j.picks.length) { out = j; used = model; break; }
+    } catch (e) { }
+  }
+  await audit(env, me.uid, 'advise', null, used || 'failed');
+  if (!out) return json({ error: 'no_answer' }, 502);
+  const ids = new Set(catalog.map(c => c.id));
+  const picks = out.picks.filter(p => p && ids.has(p.id)).slice(0, 3).map(p => {
+    const c = catalog.find(x => x.id === p.id), i = Number.isInteger(+p.size) && c.sizes[+p.size] ? +p.size : null;
+    return { id: p.id, size: i, why: str(p.why, 400) };
+  });
+  if (!picks.length) return json({ error: 'no_answer' }, 502);
+  return json({ picks, tip: str(out.tip, 300), ask_shop: !!out.ask_shop });
 }
 
 async function audit(env, actor, action, collection = null, doc_id = null) {
