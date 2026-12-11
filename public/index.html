@@ -1041,7 +1041,7 @@ const _ol=new Map();
 // Squash-family tails: round the two corners and close the end in the outline itself, so the drawing, the 3D board,
 // AR and the shaper files all get the same tail. The rail keeps its own slope, then turns through a rounded corner
 // into a nearly flat end (a superellipse: higher power = squarer corners).
-const _olSq=new Map(),SQ_P={squash:4.2,bsquash:4.2,rsquash:2.6,square:7},SQ_A={squash:.5,bsquash:.5,rsquash:.75,square:.35};
+const _olSq=new Map(),SQ_P={squash:3.6,bsquash:3.6,rsquash:2.6,square:6},SQ_A={squash:.62,bsquash:.62,rsquash:.8,square:.4};
 // Moon tail: a deep, round crescent between two swept-back tips (about a quarter of the tip span deep).
 const MOON_DEP={altissima:2.4}; // per-model crescent depth (inches)
 const moonDep=(hb,id)=>MOON_DEP[id]||Math.max(.9,Math.min(1.8,hb*.38));
@@ -1058,7 +1058,14 @@ function noseRound(r,b){if(!r||r.asym||r.anose||!r.at)return r;const cat=(b&&b.c
   const H=[];for(const p of pts){while(H.length>=2){const a=H[H.length-2],b=H[H.length-1];if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>=0)H.pop();else break}H.push(p)}
   const at=x=>{if(x>=XH||x<0)return a1(x);for(let i=1;i<H.length;i++)if(x<=H[i][0]){const a=H[i-1],b=H[i];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])}return a1(x)};
   const o=Object.assign({},r,{at,noseFlat:tgt});_olNose.set(r,o);return o}
-function outline(b){return noseRound(outline1(b),b)}
+// Tail: no dips or hollows in the rail line running into the tail (keeps the last stretch of rail convex).
+const _olTail=new WeakMap();
+function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;if(_olTail.has(r))return _olTail.get(r);
+  const a0=r.at,L=b.len,X0=L-Math.min(16,L*.2),pts=[];for(let x=X0;x<=L+1e-9;x+=.1)pts.push([Math.min(x,L),a0(Math.min(x,L))]);
+  const H=[];for(const p of pts){while(H.length>=2){const a=H[H.length-2],c=H[H.length-1];if((c[0]-a[0])*(p[1]-a[1])-(c[1]-a[1])*(p[0]-a[0])>=0)H.pop();else break}H.push(p)}
+  const at=x=>{if(x<=X0||x>L)return a0(x);for(let i=1;i<H.length;i++)if(x<=H[i][0]){const a=H[i-1],c=H[i];return c[0]===a[0]?c[1]:a[1]+(c[1]-a[1])*(x-a[0])/(c[0]-a[0])}return a0(x)};
+  const o=Object.assign({},r,{at});_olTail.set(r,o);return o}
+function outline(b){return tailSmooth(noseRound(outline1(b),b),b)}
 function outline1(b){const r0=outline0(b),c=b._cust||{},tk=(r0.ctail||((c.tail||'')===''?b.tail:''))||'';
   if(!SQ_P[tk]||r0.asym||r0.anose||c.wing||!r0.closed)return r0;
   const key=b.id+'|'+b.len+'|'+b.w+'|'+JSON.stringify([c.tail,c.swid,c.sdep]);if(_olSq.has(key))return _olSq.get(key);
@@ -1457,7 +1464,8 @@ const LG_NAME={cd:'Deck checkers',cb:'Bottom checkers',sd:'Deck stars',sb:'Botto
 const LG_SHORT={cd:'Checkers',cb:'Checkers',sd:'Stars',sb:'Stars',wh:'ESCN',bh:'ESCN',dg:'Griffin',wl:'ESCN left',wr:'ESCN right',bg:'Griffin',bl:'ESCN left',br:'ESCN right',ad:'Artwork',ab:'Artwork'};
 const lgSide=k=>k==='bl'||k==='br'||k==='bg'||k==='ab'||k==='bh'||k==='cb'||k==='sb'?'bottom':'deck';
 // Logo layout: griffin, rail ESCN logos, single horizontal ESCN (23in up from the tail, deck and bottom); any combination
-const lgOn=C=>({g:C.lg_g!=='0',r:C.lg_r!=='0',h:C.lg_h==='1'});
+// Standard layout on every board: griffin up near the nose + one horizontal ESCN across the tail. Rail ESCN logos are optional.
+const lgOn=C=>({g:C.lg_g!=='0',r:C.lg_r==='1',h:C.lg_h!=='0'});
 // Standard logo layout: real-inch sizes on every model (griffin 5.5in deck / 8in bottom, rail ESCN 9in, horizontal ESCN 9.5in)
 const LG_IN={dg:5.5,bg:8,rail:9,hor:9.5};
 function lgDefs(b,f,W,L,bottom,C){const GA=420/385,WA=900/302,on=lgOn(C||{}),kpi=L/b.len,gOnly=on.g&&!on.r&&!on.h,D={};
@@ -1777,7 +1785,7 @@ document.addEventListener("change",e=>{if(e.target.dataset&&e.target.dataset.art
 
 function lgToggle(id,k){const c=S.cst[id]||(S.cst[id]={}),key='lg_'+k,o=lgOn(c);
   const next=Object.assign({},o,{[k]:!o[k]});if(!next.g&&!next.r&&!next.h){island('Keep at least one ESCN logo on the board');return}
-  if(k==='h'){if(next.h)c.lg_h='1';else delete c.lg_h}else{if(next[k])delete c[key];else c[key]='0'}
+  if(k==='r'){if(next.r)c.lg_r='1';else delete c.lg_r}else{if(next[k])delete c[key];else c[key]='0'}
   window._dside=window._dside==='bottom'&&k!=='r'?'bottom':'deck';window._lgSel=null;save();tone('tap');renderSheet()}
 
 /* Color fades: two colors blended in any direction (nose to tail, rail to rail, diagonal or any angle) */
@@ -2386,7 +2394,7 @@ function boardSVG(b,opt={}){
   const d='M'+P(R)+tail+'L'+P(Lp.slice().reverse())+noseC+'Z';
   const [deck,rail]=b.c; let art='';
   if(b.pat==='fade')art=`<rect x="0" y="0" width="120" height="${H}" fill="url(#${id}v)"/>`;
-  else if(b.pat==='stripe')art=`<rect x="0" y="${y0+L*.62}" width="120" height="${L*.05}" fill="${rail}" opacity=".9"/><rect x="0" y="${y0+L*.69}" width="120" height="${L*.018}" fill="${rail}" opacity=".9"/>`;
+  else if(b.pat==='stripe')art=`<rect x="0" y="${y0+L*.5}" width="120" height="${L*.05}" fill="${rail}" opacity=".9"/><rect x="0" y="${y0+L*.57}" width="120" height="${L*.018}" fill="${rail}" opacity=".9"/>`; // band sits clear of the tail ESCN logo
   else if(b.pat==='panel')art=`<ellipse cx="${cx}" cy="${y0+L*.5}" rx="${W*.3}" ry="${L*.36}" fill="${rail}" opacity=".85"/>`;
   else if(b.pat==='pinline'){const s=.86;art=`<path d="${d}" transform="translate(${cx*(1-s)} ${(y0+L/2)*(1-s)}) scale(${s})" fill="none" stroke="${rail}" stroke-width="1.6"/>`}
   else if(b.pat==='tint')art=`<rect x="0" y="0" width="120" height="${H}" fill="${rail}" opacity=".35"/>`;
@@ -5348,7 +5356,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 12:10 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 12:30 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
