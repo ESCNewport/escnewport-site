@@ -1045,21 +1045,25 @@ const _olSq=new Map(),SQ_P={squash:4.2,bsquash:4.2,rsquash:2.6,square:7},SQ_A={s
 // Moon tail: a deep, round crescent between two swept-back tips (about a quarter of the tip span deep).
 const MOON_DEP={altissima:2.4}; // per-model crescent depth (inches)
 const moonDep=(hb,id)=>MOON_DEP[id]||Math.max(.9,Math.min(1.8,hb*.38));
-// Nose tip. Shortboards, fish, step-ups/guns and retro boards finish in a ¾″ flat across the very tip (a dulled nose,
+// Nose tip. Shortboards, fish, step-ups/guns and retro boards finish in a ½″ flat across the very tip (a dulled nose,
 // not a spear), with the rails easing smoothly into it. Mid-lengths taper smoothly to the tip; longboards are left as drawn.
-const NOSE_TIP=.75,NOSE_FLAT_CATS=/Shortboards|Fish|Guns|Step|Retro/i,_olNose=new WeakMap();
+const NOSE_TIP=.5,NOSE_FLAT_CATS=/Shortboards|Fish|Guns|Step|Retro/i,_olNose=new WeakMap();
 function noseRound(r,b){if(!r||r.asym||r.anose||!r.at)return r;const cat=(b&&b.cat)||'';if(/Longboard/i.test(cat))return r;
   if(_olNose.has(r))return _olNose.get(r);const a0=r.at,w0=a0(0),flat=NOSE_FLAT_CATS.test(cat);
-  if(!flat&&!(w0>.05)){_olNose.set(r,r);return r}
+  
   const tgt=flat?NOSE_TIP:0,xn=Math.min(3,Math.max(1.5,Math.abs(w0-tgt)*3));
-  const at=x=>{if(x>=xn)return a0(x);if(x<0)return 0;const u=x/xn;return Math.max(0,a0(x)+(tgt-w0)*(1-u)*(1-u))};
+  const a1=x=>{if(x>=xn)return a0(x);if(x<0)return 0;const u=x/xn;return Math.max(0,a0(x)+(tgt-w0)*(1-u)*(1-u))};
+  // keep the nose convex: no concave flanks or hook just behind the tip (upper hull of the outline over the first 8")
+  const XH=Math.min(8,(r.L||200)*.12),pts=[];for(let x=0;x<=XH+1e-9;x+=.1)pts.push([x,a1(x)]);
+  const H=[];for(const p of pts){while(H.length>=2){const a=H[H.length-2],b=H[H.length-1];if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>=0)H.pop();else break}H.push(p)}
+  const at=x=>{if(x>=XH||x<0)return a1(x);for(let i=1;i<H.length;i++)if(x<=H[i][0]){const a=H[i-1],b=H[i];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])}return a1(x)};
   const o=Object.assign({},r,{at,noseFlat:tgt});_olNose.set(r,o);return o}
 function outline(b){return noseRound(outline1(b),b)}
 function outline1(b){const r0=outline0(b),c=b._cust||{},tk=(r0.ctail||((c.tail||'')===''?b.tail:''))||'';
   if(!SQ_P[tk]||r0.asym||r0.anose||c.wing||!r0.closed)return r0;
   const key=b.id+'|'+b.len+'|'+b.w+'|'+JSON.stringify([c.tail,c.swid,c.sdep]);if(_olSq.has(key))return _olSq.get(key);
   const at0=r0.at,len=b.len,hE=at0(len-.01)/2;if(!(hE>.6)){_olSq.set(key,r0);return r0}
-  const P=SQ_P[tk],a=Math.min(3,Math.max(.9,hE*SQ_A[tk])),xa=len-a,h0=at0(xa)/2,sl=(at0(xa)-at0(xa-.5))/.5/2;
+  const P=SQ_P[tk],a=Math.min(3,Math.max(.9,hE*SQ_A[tk])),xa=len-a,h0=at0(xa)/2,sl=(at0(xa+.05)-at0(xa-.05))/.1/2;
   const at=x=>{if(x<=xa)return at0(x);if(x>=len)return 0;const u=(x-xa)/a;return 2*Math.max(0,(h0+sl*(x-xa))*Math.pow(Math.max(0,1-Math.pow(u,P)),1/P))};
   const r=Object.assign({},r0,{at,hbEnd:0,closed:true,sqEnd:tk});_olSq.set(key,r);return r}
 function outline0(b){if(!b._cust&&ASYM_DEF[b.id])b=Object.assign({},b,{_cust:ASYM_DEF[b.id]});
@@ -3774,7 +3778,7 @@ const CAD=(function(){
   function halfSection(G,x,hw){
     hw=Math.max(hw,.002);
     // where the outline closes to a point (nose tip, pin tips) the foam can't stay full thickness: ease it down with the width so the tip is rounded, not a tall knife edge
-    const t=Math.max(Math.min(G.th(x),.12+hw*1.3),.02),u=clamp(x/G.L,0,1),R=RAIL_SPEC[G.rail]||RAIL_SPEC.medium,C=comp(G.bot,u,G.botF);
+    const t=Math.max(Math.min(G.th(x),.1+hw*.9),.02),u=clamp(x/G.L,0,1),R=RAIL_SPEC[G.rail]||RAIL_SPEC.medium,C=comp(G.bot,u,G.botF);
     const tuck=Math.min(R.tN+(R.tT-R.tN)*sm(.35,.8,u),.3*hw),dr=Math.min(R.dr,.45*hw),he=hw-tuck,hd=hw-dr;
     const lim=.3*t,sc=Math.min(1,lim/Math.max(1e-6,C.S+C.D+C.V+C.R));const S=C.S*sc,D=C.D*sc,V=C.V*sc,Rr=C.R*sc;
     const vb=r=>-S*r*r+D*Math.sin(Math.PI*r)+V*r+Rr*r*r,ve=vb(1);
@@ -5344,7 +5348,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 8:40 AM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 9:00 AM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
