@@ -874,6 +874,7 @@ const EXTRAS=[
  {k:'carbon',l:'Carbon tail patch',d:()=>'Protects against heel dents',p:()=>45,ok:b=>b.len<84}
 ];
 EXTRAS.forEach(e=>{const p0=e.p;e.p=b=>up(p0(b))});
+{const bag=EXTRAS.find(e=>e.k==='bag');if(bag){bag.l='Padded board bag · made in the USA';bag.d=()=>'10 mm padded, sized to your board · board bags are not included otherwise';bag.p=b=>Lo(b)>=96?245:195}}
 const exFor=b=>EXTRAS.filter(e=>!e.ok||e.ok(b));
 const exSel=b=>exFor(b).filter(e=>(S.sel[b.id]||[]).includes(e.k));
 const exTotal=b=>exSel(b).reduce((t,e)=>t+e.p(b),0);
@@ -914,7 +915,10 @@ const cstFee=b=>{const c=cstOf(b);return buildFee(b)+cstFee0(b,c)+(c.clear==='so
 const cstLines=b=>{const c=cstOf(b),L=(a,k)=>(a.find(x=>x[0]===k)||[,''])[1];const D=ASYM_DEF[b.id],st=v=>v==='sym'?'symmetrical':v;return (c.build&&c.build!==b.build?`<small class="num">${c.build==='EPS'?'+ Epoxy (EPS core, epoxy resin) · '+money(buildFee(b)):'PU blank, polyester resin'}</small>`:'')+(c.cbox?`<small class="num">+ Center ${c.cbox==='short'?'Futures short box':'Futures long box'} · ${money(CBOX_FEE[c.cbox])}</small>`:'')+(c.xtr&&!c.cbox&&/twin|quad|keel/.test(fsKey(b))?`<small class="num">+ ${fsKey(b)==='twin'?'Trailer':'Center'} fin box · ${money(XFEE.xtr)}</small>`:'')+(c.xqr&&fsKey(b)==='keel'?`<small class="num">+ Quad rear boxes · ${money(XFEE.xqr)}</small>`:'')+(D?((c.asym!==D.asym||c.anose!==D.anose)?`<small>Tail ${st(c.asym||'sym')}, nose ${st(c.anose||'sym')}</small>`:''):(asymOn(c.asym)?`<small class="num">+ Asymmetrical tail, ${c.asym} · ${money(ASYM_FEE)}</small>`:'')+(asymOn(c.anose)?`<small class="num">+ Asymmetrical nose, ${c.anose} · ${money(ANOSE_FEE)}</small>`:''))+(c.tail&&!asymOn(c.asym)?`<small class="num">+ ${L(TAILS,c.tail)} tail · ${money(TAIL_FEE)}</small>`:'')+(c.wing?`<small class="num">+ ${L(WINGS,c.wing)} · ${money(WING_FEE[c.wing])}</small>`:'')+(c.swid&&twOK(b,c)?`<small>Tail block ${c.swid==='9.5'?'9 1/2':c.swid}″ wide</small>`:'')+(c.sdep&&!asymOn(c.asym)&&(c.tail==='swallow'||(!c.tail&&TW_MAP[b.tail]==='swallow'))?`<small>Swallow ${c.sdep}″ deep</small>`:'')+(c.rail?`<small>${L(RAILS,c.rail)} rails</small>`:'')+(anyArea(c)?`<small class="num">+ ${finishName(c)} · ${money(solidFee(b))}</small>`:c.clear?'<small>Clear finish</small>':'')+(c.clear==='solid'&&areas(c).r?`<small class="num">+ Rail spray, ${colName(areas(c).r)} · ${money(RAILSPR_FEE)}</small>`:'')+(c.clear==='solid'&&c.clap?`<small class="num">+ Cut lap, ${sideTxt(c.clap)} · ${money(sidesN(c.clap)*CLAP_FEE)}</small>`:'')+(c.clear==='solid'&&c.lpin?`<small class="num">+ Lap pinline, ${colName(c.lpcol||'1d1f1e')}, ${sideTxt(c.lpin)} · ${money(sidesN(c.lpin)*LPIN_FEE)}</small>`:'')+(railFeeOf(c)?`<small class="num">+ Rail paint · ${money(railFeeOf(c))}</small>`:'')+(c.rchk?`<small class="num">+ Rail checkers · ${money(RAILCHK_FEE)}</small>`:'')+(c.pin?`<small class="num">+ ${c.pin==='2'?'Double pinlines':'Pinline'}, ${colName(c.pcol||PIN_DEF)} · ${money(PIN_FEE[c.pin])}</small>`:'')+(false?'':((c.lcol||c.lsz||(c.lg&&Object.keys(c.lg).length))?`<small>Logos: ${logoName(c).slice(7)}</small>`:''))+artSides(c).map(sd=>`<small class="num">+ ${artLabel(c,sd)} · ${money(artFee(c,sd))}</small>`).join('')+patList(c).map(([ty,sd])=>`<small class="num">+ ${ty==='chk'?'2″ checkers':'2″ stars'}, ${sd} · ${money(PAT_FEE[ty])}</small>`).join('')};
 const custB=b=>{const c=cstOf(b);return (c.tail||c.wing||c.asym||c.anose||c.swid||c.sdep)?Object.assign({},b,{_cust:c}):b};
 const PRICE_BY_LEN={petiolaris:[[76,1195],[96,1575]]};
-const priceAt=b=>{const P=PRICE_BY_LEN[b.id];if(!P)return b.price;const L=(ordOf(b)||{}).L||b.len,[a,c]=P;if(L<=a[0])return a[1];return Math.round((a[1]+(c[1]-a[1])*(L-a[0])/(c[0]-a[0]))/5)*5};
+// list prices land on ...45 or ...95 (round down to the nearest; prices already there stay)
+const charm95=x=>{const r=Math.floor((x+5)/50)*50-5;return r};
+BOARDS.forEach(b=>{b.price=charm95(b.price)});
+const priceAt=b=>{const P=PRICE_BY_LEN[b.id];if(!P)return b.price;const L=(ordOf(b)||{}).L||b.len,[a,c]=P;if(L<=a[0])return charm95(a[1]);return charm95(Math.round((a[1]+(c[1]-a[1])*(L-a[0])/(c[0]-a[0]))/5)*5)};
 // Plain (clear) boards skip the model's standard resin color and its pinline/stripe, so they cost less
 let _pcBusy=false;
 const plainCredit=b=>{if(_pcBusy)return 0;try{const c=cstOf(b);if(!c||!c.clear)return 0;const m=BY[b.id]||b,t=EXTRAS.find(x=>x.k==='tint'),tf=t?t.p(b):0,tr=m.pat==='pinline'?PIN_FEE['1']:m.pat==='stripe'?RAILBAND_FEE:0;
@@ -2164,7 +2168,7 @@ Last updated October 2026
 
 · Clothing and goods ship in 2–4 business days. Free U.S. shipping on clothing and goods over $75.
 · Custom boards, including all specialty artwork, take 4–8 weeks (epoxy boards add 2–4 weeks, plus 4–8 weeks more for specialty artwork) and ship boxed and insured, or can be picked up at the shop in Newport Beach.
-· Board bags are not included. Add a padded board bag at checkout, or choose one of our sail-cloth bags and sleeves.
+· Board bags are not included. Add a padded board bag, made in the USA, at checkout, or choose one of our sail-cloth bags and sleeves.
 · You can follow every board through Shaping, Glassing, Sanding and Ready in You › Orders & documents.`],
  custom:['Custom orders',`CUSTOM ORDERS
 Last updated October 2026
