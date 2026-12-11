@@ -1057,7 +1057,8 @@ function outline0(b){if(!b._cust&&ASYM_DEF[b.id])b=Object.assign({},b,{_cust:ASY
     // Custom tail: one continuous curve from the wide point to the chosen tail block, fitted to this board's own
     // outline so the rail flows straight into the new tail with no splice, kink or reverse curve.
     const base=B.at;let xw=0,mw=0;for(let x=0;x<=len;x+=.25){const v=base(x);if(v>mw){mw=v;xw=x}}
-    const w12=base(len-12), hh=mw/2, hbr={swallow:.56,squash:.5,square:.5,moon:.44,rsquash:.42,thumb:.3,round:0,fullround:0,medround:0,pin:0,roundpin:0}[c.tail]*w12/2*(c.swid&&!RNDT.includes(c.tail)?0:1)+(c.swid&&!RNDT.includes(c.tail)?(+c.swid)/2:0), FR=c.tail==='fullround'||c.tail==='medround';
+    let w12=base(len-12), hh=mw/2, hbr={swallow:.56,squash:.5,square:.5,moon:.44,rsquash:.42,thumb:.3,round:0,fullround:0,medround:0,pin:0,roundpin:0}[c.tail]*w12/2*(c.swid&&!RNDT.includes(c.tail)?0:1)+(c.swid&&!RNDT.includes(c.tail)?(+c.swid)/2:0), FR=c.tail==='fullround'||c.tail==='medround';
+    if(c.tail==='moon'&&!c.swid)hbr=Math.min(hbr,hh*.42);
     const Y=(x,cc,dd)=>{const u=(x-xw)/(len-xw);return 2*(hbr+(hh-hbr)*Math.pow(Math.max(0,1-Math.pow(u,cc)),1/dd))};
     let best=null;for(let ci=0;ci<=44;ci++){const cc=1.2+ci*.11;for(let di=0;di<=34;di++){const dd=1+di*.09;let e=0;
       for(let x=xw+1;x<=len-5;x+=1){const r=Y(x,cc,dd)-base(x);e+=r*r*(x>len-18?3:1)}if(!best||e<best[0])best=[e,cc,dd]}}
@@ -3814,10 +3815,11 @@ const CAD=(function(){
     // The body runs to the notch point, then each swallow point is its own tube between the notch curve and the rail.
     const pr0=G.prof||{},tt=pr0.closed?(pr0.ctail||G.tailK):G.tailK;
     let notch=null;
-    if(!env&&(tt==='swallow'||tt==='dove')){
-      const xe=L,dp=Math.min(L*.2,pr0.closed?(pr0.sdep||(pr0.ctail?3:((G.b.o&&G.b.o.sd)||2))):((G.b.o&&G.b.o.sd)||(pr0.hbEnd||0)*.9));
+    const MN=tt==='moon';
+    if(!env&&(tt==='swallow'||tt==='dove'||MN)){
+      const xe=L,dp=MN?Math.max(.75,Math.min(1.15,(pr0.hbEnd||0)*.3)):Math.min(L*.2,pr0.closed?(pr0.sdep||(pr0.ctail?3:((G.b.o&&G.b.o.sd)||2))):((G.b.o&&G.b.o.sd)||(pr0.hbEnd||0)*.9));
       const hr=Math.min(G.wR(xe),G.wL(xe))/2*.97,xa=xe-dp;
-      if(dp>.3&&hr>.3){const pts=[];for(let i=0;i<=60;i++){const t=i/60,u=1-t,P0=[xa,0],C1=[xa+dp*.45,hr*.14],C2=[xe,hr*.5],P3=[xe,hr];
+      if(dp>.3&&hr>.3){const pts=[];for(let i=0;i<=60;i++){const t=i/60,u=1-t,P0=[xa,0],C1=MN?[xa,hr*.4]:[xa+dp*.45,hr*.14],C2=MN?[xe-dp*.8,hr*.8]:[xe,hr*.5],P3=[xe,hr];
           pts.push([u*u*u*P0[0]+3*u*u*t*C1[0]+3*u*t*t*C2[0]+t*t*t*P3[0],u*u*u*P0[1]+3*u*u*t*C1[1]+3*u*t*t*C2[1]+t*t*t*P3[1]])}
         const yn=x=>{for(let i=1;i<pts.length;i++)if(pts[i][0]>=x){const a=pts[i-1],c=pts[i],f=c[0]>a[0]?(x-a[0])/(c[0]-a[0]):1;return a[1]+(c[1]-a[1])*f}return hr};
         notch={xa,xe,yn}}}
@@ -5312,7 +5314,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 9:45 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 10 · 9:55 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
