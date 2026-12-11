@@ -1045,7 +1045,17 @@ const _olSq=new Map(),SQ_P={squash:4.2,bsquash:4.2,rsquash:2.6,square:7},SQ_A={s
 // Moon tail: a deep, round crescent between two swept-back tips (about a quarter of the tip span deep).
 const MOON_DEP={altissima:2.4}; // per-model crescent depth (inches)
 const moonDep=(hb,id)=>MOON_DEP[id]||Math.max(.9,Math.min(1.8,hb*.38));
-function outline(b){const r0=outline0(b),c=b._cust||{},tk=(r0.ctail||((c.tail||'')===''?b.tail:''))||'';
+// Nose tip: several templates end in a small flat cut (~¾″ wide) at the very tip, which shows as a kink in 3D and a
+// corner in the drawing. Round the last bit of the nose so the rails meet in one smooth curve.
+const _olNose=new WeakMap();
+function noseRound(r){if(!r||r.asym||r.anose||!r.at)return r;if(_olNose.has(r))return _olNose.get(r);const a0=r.at;
+  if(!(a0(0)>.05)){_olNose.set(r,r);return r}
+  const xn=Math.min(3,Math.max(1.5,a0(0)*3));
+  const w0=a0(0),g=x=>{const u=Math.min(1,x/xn);return a0(x)-w0*(1-u)*(1-u)},rt=.3,gr=g(rt);
+  const at=x=>{if(x>=xn)return a0(x);if(x<=0)return 0;if(x<rt){const v=x/rt;return gr*Math.sqrt(Math.max(0,1-(1-v)*(1-v)))}return g(x)};
+  const o=Object.assign({},r,{at});_olNose.set(r,o);return o}
+function outline(b){return noseRound(outline1(b))}
+function outline1(b){const r0=outline0(b),c=b._cust||{},tk=(r0.ctail||((c.tail||'')===''?b.tail:''))||'';
   if(!SQ_P[tk]||r0.asym||r0.anose||c.wing||!r0.closed)return r0;
   const key=b.id+'|'+b.len+'|'+b.w+'|'+JSON.stringify([c.tail,c.swid,c.sdep]);if(_olSq.has(key))return _olSq.get(key);
   const at0=r0.at,len=b.len,hE=at0(len-.01)/2;if(!(hE>.6)){_olSq.set(key,r0);return r0}
@@ -5332,7 +5342,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 10:45 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 8:15 AM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
