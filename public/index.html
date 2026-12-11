@@ -1046,7 +1046,7 @@ function outline(b){if(!b._cust&&ASYM_DEF[b.id])b=Object.assign({},b,{_cust:ASYM
     // Custom tail: one continuous curve from the wide point to the chosen tail block, fitted to this board's own
     // outline so the rail flows straight into the new tail with no splice, kink or reverse curve.
     const base=B.at;let xw=0,mw=0;for(let x=0;x<=len;x+=.25){const v=base(x);if(v>mw){mw=v;xw=x}}
-    const w12=base(len-12), hh=mw/2, hbr={swallow:.56,squash:.5,square:.5,moon:.56,rsquash:.42,thumb:.3,round:0,fullround:0,medround:0,pin:0,roundpin:0}[c.tail]*w12/2*(c.swid&&!RNDT.includes(c.tail)?0:1)+(c.swid&&!RNDT.includes(c.tail)?(+c.swid)/2:0), FR=c.tail==='fullround'||c.tail==='medround';
+    const w12=base(len-12), hh=mw/2, hbr={swallow:.56,squash:.6,square:.5,moon:.56,rsquash:.42,thumb:.3,round:0,fullround:0,medround:0,pin:0,roundpin:0}[c.tail]*w12/2*(c.swid&&!RNDT.includes(c.tail)?0:1)+(c.swid&&!RNDT.includes(c.tail)?(+c.swid)/2:0), FR=c.tail==='fullround'||c.tail==='medround';
     const Y=(x,cc,dd)=>{const u=(x-xw)/(len-xw);return 2*(hbr+(hh-hbr)*Math.pow(Math.max(0,1-Math.pow(u,cc)),1/dd))};
     let best=null;for(let ci=0;ci<=44;ci++){const cc=1.2+ci*.11;for(let di=0;di<=34;di++){const dd=1+di*.09;let e=0;
       for(let x=xw+1;x<=len-5;x+=1){const r=Y(x,cc,dd)-base(x);e+=r*r*(x>len-18?3:1)}if(!best||e<best[0])best=[e,cc,dd]}}
@@ -2333,7 +2333,7 @@ function boardSVG(b,opt={}){
   const prof=outline(b), tc=prof.tc;
   const f=t=>prof.at(t*b.len)/b.w;
   const R=[],Lp=[];
-  const rIn=prof.closed?0:({square:1.1,squash:1.5,swallow:.9,dove:1.7}[b.tail]||0), xe=b.len-tc-rIn;
+  const rIn=prof.closed?0:({square:1.1,squash:2,swallow:.9,dove:1.7}[b.tail]||0), xe=b.len-tc-rIn;
   const xs=[];for(let i=0;i<=N;i++){const t=i/N;xs.push(xe*(t<.5?2*t*t:1-2*(1-t)*(1-t))*0+xe*(.5-.5*Math.cos(Math.PI*t)))}
   const AT=!!prof.asym,AN=!!prof.anose,aR=(opt.bottom?prof.atL:prof.atR)||prof.at,aL=(opt.bottom?prof.atR:prof.atL)||prof.at,eR=AT?(opt.bottom?prof.endL:prof.endR):b.len,eL=AT?(opt.bottom?prof.endR:prof.endL):b.len,sR=AN?(opt.bottom?prof.stL:prof.stR):0,sL=AN?(opt.bottom?prof.stR:prof.stL):0;if(AN){R.push([cx+aR(sR)/2*k,y0+sR*k]);Lp.push([cx-aL(sL)/2*k,y0+sL*k])}xs.forEach(x=>{const xx=Math.max(x,.0001),y=y0+x*k;if((!AN||x>sR)&&(!AT||x<eR))R.push([cx+aR(xx)/2*k,y]);if((!AN||x>sL)&&(!AT||x<eL))Lp.push([cx-aL(xx)/2*k,y])});if(AT){R.push([cx+aR(eR)/2*k,y0+eR*k]);Lp.push([cx-aL(eL)/2*k,y0+eL*k])}
   const yE=y0+(b.len-tc)*k, hwE=prof.hbEnd*k, tcp=tc*k, sE=(prof.at(b.len-tc)-prof.at(b.len-tc-.5))/.5/2;
@@ -2343,13 +2343,13 @@ function boardSVG(b,opt={}){
   else if(prof.closed){const tt=prof.ctail||b.tail,yT=y0+b.len*k;
     if(tt==='swallow'||tt==='dove'){const dp=(prof.sdep||(prof.ctail?3:(b.o.sd||2)))*k,xr=R[R.length-1][0],xl=Lp[Lp.length-1][0];tail=`C${xr-(xr-cx)*.5},${yT} ${cx+(xr-cx)*.14},${yT-dp*.55} ${cx},${yT-dp}C${cx-(cx-xl)*.14},${yT-dp*.55} ${xl+(cx-xl)*.5},${yT} ${xl},${yT}`}
     else if(tt==='moon'){const hw=prof.hbEnd*k,dpm=Math.max(.9,Math.min(1.5,prof.hbEnd*.32));tail=`C${cx+hw*.55},${yT-dpm*1.33*k} ${cx-hw*.55},${yT-dpm*1.33*k} ${cx-hw},${yT}`}
-    else if(tt==='squash'){const hw=prof.hbEnd*k,rc=Math.min(1.25,prof.hbEnd*.42)*k;while(R.length>2&&R[R.length-1][1]>yT-rc)R.pop();while(Lp.length>2&&Lp[Lp.length-1][1]>yT-rc)Lp.pop();const l=Lp[Lp.length-1];tail=`Q${cx+hw},${yT} ${cx+hw-rc},${yT+.08*k}Q${cx},${yT+.4*k} ${cx-hw+rc},${yT+.08*k}Q${cx-hw},${yT} ${l[0]},${l[1]}`}
+    else if(tt==='squash'){const hw=prof.hbEnd?prof.hbEnd*k:Math.max(0,R[R.length-1][0]-cx),rc=Math.min(2.1*k,hw*.55);while(R.length>2&&R[R.length-1][1]>yT-rc)R.pop();while(Lp.length>2&&Lp[Lp.length-1][1]>yT-rc)Lp.pop();const l=Lp[Lp.length-1];tail=`Q${cx+hw},${yT} ${cx+hw-rc},${yT}Q${cx},${yT+.12*k} ${cx-hw+rc},${yT}Q${cx-hw},${yT} ${l[0]},${l[1]}`}
     else if(prof.ctail==='thumb'||prof.ctail==='rsquash'){const hw=prof.hbEnd*k;tail=`Q${cx},${yT+(prof.ctail==='thumb'?.6:.3)*k} ${cx-hw},${yT}`}}
   else if(b.tail==='swallow'||b.tail==='dove'){
     const dv=b.tail==='dove', nY=yE-(b.o.sd?b.o.sd*k:hwE*.9), dpt=yE-nY, len_=Math.hypot(hwE,dpt), ux=-hwE/len_, uy=-dpt/len_, rn=r*(dv?1.3:.8);
     const ax=cx+hwE+ux*r,ay=yE+uy*r,bx=cx-hwE-ux*r;tail=dv?`Q${cx+hwE},${yE} ${ax},${ay}L${cx-ux*rn},${nY-uy*rn}Q${cx},${nY} ${cx+ux*rn},${nY-uy*rn}L${bx},${ay}Q${cx-hwE},${yE} ${cx-hwR},${yR}`:`Q${cx+hwE},${yE} ${ax},${ay}C${ax-(ax-cx)*.5},${ay+dpt*.04} ${cx+(ax-cx)*.14},${nY+dpt*.45} ${cx},${nY}C${cx-(ax-cx)*.14},${nY+dpt*.45} ${bx+(ax-cx)*.5},${ay+dpt*.04} ${bx},${ay}Q${cx-hwE},${yE} ${cx-hwR},${yR}`}
   else if(b.tail==='round'||b.tail==='roundpin'||b.tail==='pin')tail='';
-  else if(b.tail==='squash')tail=`Q${cx+hwE},${yE} ${cx+hwE-r},${yE+.08*k}Q${cx},${yE+.4*k} ${cx-hwE+r},${yE+.08*k}Q${cx-hwE},${yE} ${cx-hwR},${yR}`;
+  else if(b.tail==='squash')tail=`Q${cx+hwE},${yE} ${cx+hwE-r},${yE}Q${cx},${yE+.12*k} ${cx-hwE+r},${yE}Q${cx-hwE},${yE} ${cx-hwR},${yR}`;
   else tail=`Q${cx+hwE},${yE} ${cx+hwE-r},${yE}L${cx-hwE+r},${yE}Q${cx-hwE},${yE} ${cx-hwR},${yR}`;
   const P=a=>a.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join('L');
   let noseC='';if(prof.anose){const nR=opt.bottom?prof.nslL:prof.nslR,nL=opt.bottom?prof.nslR:prof.nslL,P0=Lp[0],P3=R[0],ch=Math.hypot(P0[0]-P3[0],P0[1]-P3[1])*.42,n0=Math.hypot(nL,1),n3=Math.hypot(nR,1);noseC=`C${(P0[0]+nL/n0*ch).toFixed(2)},${(P0[1]-ch/n0).toFixed(2)} ${(P3[0]-nR/n3*ch).toFixed(2)},${(P3[1]-ch/n3).toFixed(2)} ${P3[0].toFixed(2)},${P3[1].toFixed(2)}`}
@@ -5301,7 +5301,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 9:30 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 10 · 9:25 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
