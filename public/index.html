@@ -3807,7 +3807,7 @@ const CAD=(function(){
     const aR=P.atR||P.at,aL=P.atL||P.at,wR=x=>Math.max(0,aR(clamp(x,.0005,L))),wL=x=>Math.max(0,aL(clamp(x,.0005,L)));
     let Wmax=0;for(let x=0;x<=L;x+=.1)Wmax=Math.max(Wmax,wAt(x));
     const tailK=asymOn(c.asym)?'asym':(c.tail||b.tail);
-    return {b,sb,L,W:sb.w,T:sb.th,Wmax,wAt,wR,wL,prof:P,asym:!!(P.atR||P.atL),rk:x=>rockerAt(sb,cx(x)),th:x=>thickAt(sb,cx(x)),
+    return {b,sb,L,W:sb.w,T:sb.th,Wmax,wAt,wR,wL,prof:P,asym:!!(P.atR||P.atL),rk:x=>{if(x<0){const r0=rockerAt(sb,0);return r0+(r0-rockerAt(sb,.25))/.25*(-x)}if(x>L){const r1=rockerAt(sb,L);return r1+(r1-rockerAt(sb,L-.25))/.25*(x-L)}return rockerAt(sb,x)}, /* past either end (asym closures can reach a hair beyond 0 or L) the rocker keeps curving, not flat */th:x=>thickAt(sb,cx(x)),
       rail:railKey(b),bot:botOf(b).k,botF:depthF(botOf(b).dep),dome:1,tailK,sdep:P.sdep||(b.o&&b.o.sd)||0,name:b.name,o,vol:o.V||sb.vol,fins:(()=>{try{return finSetOf(b).name||fsKey(b)}catch(e){try{return fsKey(b)}catch(_){return ''}}})()};
   }
 
@@ -5357,7 +5357,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 1:20 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 2:10 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
