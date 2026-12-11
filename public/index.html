@@ -1041,12 +1041,12 @@ const _ol=new Map();
 // Squash-family tails: round the two corners and close the end in the outline itself, so the drawing, the 3D board,
 // AR and the shaper files all get the same tail. The rail keeps its own slope, then turns through a rounded corner
 // into a nearly flat end (a superellipse: higher power = squarer corners).
-const _olSq=new Map(),SQ_P={squash:3.6,bsquash:3.6,rsquash:2.6,square:7};
+const _olSq=new Map(),SQ_P={squash:4.2,bsquash:4.2,rsquash:2.6,square:7},SQ_A={squash:.5,bsquash:.5,rsquash:.75,square:.35};
 function outline(b){const r0=outline0(b),c=b._cust||{},tk=(r0.ctail||((c.tail||'')===''?b.tail:''))||'';
   if(!SQ_P[tk]||r0.asym||r0.anose||c.wing||!r0.closed)return r0;
   const key=b.id+'|'+b.len+'|'+b.w+'|'+JSON.stringify([c.tail,c.swid,c.sdep]);if(_olSq.has(key))return _olSq.get(key);
   const at0=r0.at,len=b.len,hE=at0(len-.01)/2;if(!(hE>.6)){_olSq.set(key,r0);return r0}
-  const P=SQ_P[tk],a=Math.min(3.2,Math.max(1.2,hE*.75)),xa=len-a,h0=at0(xa)/2,sl=(at0(xa)-at0(xa-.5))/.5/2;
+  const P=SQ_P[tk],a=Math.min(3,Math.max(.9,hE*SQ_A[tk])),xa=len-a,h0=at0(xa)/2,sl=(at0(xa)-at0(xa-.5))/.5/2;
   const at=x=>{if(x<=xa)return at0(x);if(x>=len)return 0;const u=(x-xa)/a;return 2*Math.max(0,(h0+sl*(x-xa))*Math.pow(Math.max(0,1-Math.pow(u,P)),1/P))};
   const r=Object.assign({},r0,{at,hbEnd:0,closed:true,sqEnd:tk});_olSq.set(key,r);return r}
 function outline0(b){if(!b._cust&&ASYM_DEF[b.id])b=Object.assign({},b,{_cust:ASYM_DEF[b.id]});
@@ -1057,7 +1057,7 @@ function outline0(b){if(!b._cust&&ASYM_DEF[b.id])b=Object.assign({},b,{_cust:ASY
     // Custom tail: one continuous curve from the wide point to the chosen tail block, fitted to this board's own
     // outline so the rail flows straight into the new tail with no splice, kink or reverse curve.
     const base=B.at;let xw=0,mw=0;for(let x=0;x<=len;x+=.25){const v=base(x);if(v>mw){mw=v;xw=x}}
-    const w12=base(len-12), hh=mw/2, hbr={swallow:.56,squash:.52,square:.5,moon:.44,rsquash:.42,thumb:.3,round:0,fullround:0,medround:0,pin:0,roundpin:0}[c.tail]*w12/2*(c.swid&&!RNDT.includes(c.tail)?0:1)+(c.swid&&!RNDT.includes(c.tail)?(+c.swid)/2:0), FR=c.tail==='fullround'||c.tail==='medround';
+    const w12=base(len-12), hh=mw/2, hbr={swallow:.56,squash:.5,square:.5,moon:.44,rsquash:.42,thumb:.3,round:0,fullround:0,medround:0,pin:0,roundpin:0}[c.tail]*w12/2*(c.swid&&!RNDT.includes(c.tail)?0:1)+(c.swid&&!RNDT.includes(c.tail)?(+c.swid)/2:0), FR=c.tail==='fullround'||c.tail==='medround';
     const Y=(x,cc,dd)=>{const u=(x-xw)/(len-xw);return 2*(hbr+(hh-hbr)*Math.pow(Math.max(0,1-Math.pow(u,cc)),1/dd))};
     let best=null;for(let ci=0;ci<=44;ci++){const cc=1.2+ci*.11;for(let di=0;di<=34;di++){const dd=1+di*.09;let e=0;
       for(let x=xw+1;x<=len-5;x+=1){const r=Y(x,cc,dd)-base(x);e+=r*r*(x>len-18?3:1)}if(!best||e<best[0])best=[e,cc,dd]}}
@@ -5312,7 +5312,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 9:50 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 10 · 9:45 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
