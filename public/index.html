@@ -902,17 +902,18 @@ function ordOf(b){
 }
 /* Custom tail / wings / rails */
 const TAILS=[['','Model tail'],['swallow','Swallow'],['round','Round'],['medround','Medium full round'],['fullround','Full round'],['squash','Squash'],['rsquash','Rounded squash'],['thumb','Thumb'],['square','Square'],['moon','Moon'],['roundpin','Round pin'],['pin','Pin']];
-const WINGS=[['','None'],['1','Single wing'],['2','Double wing']];
+const WINGS=[['','Model'],['0','No wing'],['1','Single wing · 9″ up'],['2','Double wing · 5½″ + 11″ up']];
+const wingOn=c=>!!c&&(c.wing==='1'||c.wing==='2');
 const RAILS=[['','Model rails'],['pinched','Pinched'],['medium','Medium'],['full','Full'],['boxy','Boxy'],['5050','50/50'],['6040','60/40'],['bevel','Deck bevel']];
-const TAIL_FEE=up(50), WING_FEE={'1':up(40),'2':up(60)}, RAIL_FEE=0;
+const TAIL_FEE=up(50), WING_FEE={'0':0,'1':up(40),'2':up(60)}, RAIL_FEE=0;
 const ASYMS=[['','Symmetrical'],['regular','Regular · left foot forward'],['goofy','Goofy · right foot forward']], ANOSES=[['','Symmetrical'],['regular','Regular · left foot forward'],['goofy','Goofy · right foot forward']], ASYM_FEE=up(85), ANOSE_FEE=up(40);
 const ASYM_DEF={religiosa:{asym:'regular',anose:'regular'}}, asymOn=v=>v==='regular'||v==='goofy';
 const BOT_LOCK=['ab','cb','sb','bg','bl','br','bh'];
 const cstOf=b=>{if(typeof MODEL_DEF!=='undefined'&&MODEL_DEF[b.id]&&S.cst&&!S.cst[b.id])S.cst[b.id]=modelDef(b.id);const r=Object.assign({},ASYM_DEF[b.id]||{},S.cst[b.id]||{});r.lock=Object.assign(Object.fromEntries(BOT_LOCK.map(k=>[k,1])),r.lock||{});return r};
 const effLock=(c,k)=>!!(c.lockAll||(c.lock&&c.lock[k]===1)||(BOT_LOCK.includes(k)&&!(c.lock&&c.lock[k]===0)));
 const EPOXY_FEE=100,buildOf=b=>{try{return cstOf(b).build||b.build}catch(e){return b.build}},buildFee=b=>b.build==='PU'&&buildOf(b)==='EPS'?EPOXY_FEE:0;
-const cstFee=b=>{const c=cstOf(b);return buildFee(b)+cstFee0(b,c)+(c.clear==='solid'&&areas(c).r?RAILSPR_FEE:0)+lapFee(c)};const cstFee0=(b,c)=>{const D=ASYM_DEF[b.id];return (c.cbox?CBOX_FEE[c.cbox]:0)+(c.xtr&&!c.cbox&&/twin|quad|keel/.test(fsKey(b))?XFEE.xtr:0)+(c.xqr&&fsKey(b)==='keel'?XFEE.xqr:0)+(c.tail&&!asymOn(c.asym)?TAIL_FEE:0)+(c.wing?WING_FEE[c.wing]:0)+(asymOn(c.asym)&&!D?ASYM_FEE:0)+(asymOn(c.anose)&&!D?ANOSE_FEE:0)+artSides(c).reduce((t,sd)=>t+artFee(c,sd),0)+(anyArea(c)?solidFee(b):0)+patList(c).reduce((s,[ty])=>s+PAT_FEE[ty],0)+trimFee(c)};
-const cstLines=b=>{const c=cstOf(b),L=(a,k)=>(a.find(x=>x[0]===k)||[,''])[1];const D=ASYM_DEF[b.id],st=v=>v==='sym'?'symmetrical':v;return (c.build&&c.build!==b.build?`<small class="num">${c.build==='EPS'?'+ Epoxy (EPS core, epoxy resin) · '+money(buildFee(b)):'PU blank, polyester resin'}</small>`:'')+(c.cbox?`<small class="num">+ Center ${c.cbox==='short'?'Futures short box':'Futures long box'} · ${money(CBOX_FEE[c.cbox])}</small>`:'')+(c.xtr&&!c.cbox&&/twin|quad|keel/.test(fsKey(b))?`<small class="num">+ ${fsKey(b)==='twin'?'Trailer':'Center'} fin box · ${money(XFEE.xtr)}</small>`:'')+(c.xqr&&fsKey(b)==='keel'?`<small class="num">+ Quad rear boxes · ${money(XFEE.xqr)}</small>`:'')+(D?((c.asym!==D.asym||c.anose!==D.anose)?`<small>Tail ${st(c.asym||'sym')}, nose ${st(c.anose||'sym')}</small>`:''):(asymOn(c.asym)?`<small class="num">+ Asymmetrical tail, ${c.asym} · ${money(ASYM_FEE)}</small>`:'')+(asymOn(c.anose)?`<small class="num">+ Asymmetrical nose, ${c.anose} · ${money(ANOSE_FEE)}</small>`:''))+(c.tail&&!asymOn(c.asym)?`<small class="num">+ ${L(TAILS,c.tail)} tail · ${money(TAIL_FEE)}</small>`:'')+(c.wing?`<small class="num">+ ${L(WINGS,c.wing)} · ${money(WING_FEE[c.wing])}</small>`:'')+(c.swid&&twOK(b,c)?`<small>Tail block ${c.swid==='9.5'?'9 1/2':c.swid}″ wide</small>`:'')+(c.sdep&&!asymOn(c.asym)&&(c.tail==='swallow'||(!c.tail&&TW_MAP[b.tail]==='swallow'))?`<small>Swallow ${c.sdep}″ deep</small>`:'')+(c.rail?`<small>${L(RAILS,c.rail)} rails</small>`:'')+(anyArea(c)?`<small class="num">+ ${finishName(c)} · ${money(solidFee(b))}</small>`:c.clear?'<small>Clear finish</small>':'')+(c.clear==='solid'&&areas(c).r?`<small class="num">+ Rail spray, ${colName(areas(c).r)} · ${money(RAILSPR_FEE)}</small>`:'')+(c.clear==='solid'&&c.clap?`<small class="num">+ Cut lap, ${sideTxt(c.clap)} · ${money(sidesN(c.clap)*CLAP_FEE)}</small>`:'')+(c.clear==='solid'&&c.lpin?`<small class="num">+ Lap pinline, ${colName(c.lpcol||'1d1f1e')}, ${sideTxt(c.lpin)} · ${money(sidesN(c.lpin)*LPIN_FEE)}</small>`:'')+(railFeeOf(c)?`<small class="num">+ Rail paint · ${money(railFeeOf(c))}</small>`:'')+(c.rchk?`<small class="num">+ Rail checkers · ${money(RAILCHK_FEE)}</small>`:'')+(c.pin?`<small class="num">+ ${c.pin==='2'?'Double pinlines':'Pinline'}, ${colName(c.pcol||PIN_DEF)} · ${money(PIN_FEE[c.pin])}</small>`:'')+(false?'':((c.lcol||c.lsz||(c.lg&&Object.keys(c.lg).length))?`<small>Logos: ${logoName(c).slice(7)}</small>`:''))+artSides(c).map(sd=>`<small class="num">+ ${artLabel(c,sd)} · ${money(artFee(c,sd))}</small>`).join('')+patList(c).map(([ty,sd])=>`<small class="num">+ ${ty==='chk'?'2″ checkers':'2″ stars'}, ${sd} · ${money(PAT_FEE[ty])}</small>`).join('')};
+const cstFee=b=>{const c=cstOf(b);return buildFee(b)+cstFee0(b,c)+(c.clear==='solid'&&areas(c).r?RAILSPR_FEE:0)+lapFee(c)};const cstFee0=(b,c)=>{const D=ASYM_DEF[b.id];return (c.cbox?CBOX_FEE[c.cbox]:0)+(c.xtr&&!c.cbox&&/twin|quad|keel/.test(fsKey(b))?XFEE.xtr:0)+(c.xqr&&fsKey(b)==='keel'?XFEE.xqr:0)+(c.tail&&!asymOn(c.asym)?TAIL_FEE:0)+(wingOn(c)?WING_FEE[c.wing]:0)+(asymOn(c.asym)&&!D?ASYM_FEE:0)+(asymOn(c.anose)&&!D?ANOSE_FEE:0)+artSides(c).reduce((t,sd)=>t+artFee(c,sd),0)+(anyArea(c)?solidFee(b):0)+patList(c).reduce((s,[ty])=>s+PAT_FEE[ty],0)+trimFee(c)};
+const cstLines=b=>{const c=cstOf(b),L=(a,k)=>(a.find(x=>x[0]===k)||[,''])[1];const D=ASYM_DEF[b.id],st=v=>v==='sym'?'symmetrical':v;return (c.build&&c.build!==b.build?`<small class="num">${c.build==='EPS'?'+ Epoxy (EPS core, epoxy resin) · '+money(buildFee(b)):'PU blank, polyester resin'}</small>`:'')+(c.cbox?`<small class="num">+ Center ${c.cbox==='short'?'Futures short box':'Futures long box'} · ${money(CBOX_FEE[c.cbox])}</small>`:'')+(c.xtr&&!c.cbox&&/twin|quad|keel/.test(fsKey(b))?`<small class="num">+ ${fsKey(b)==='twin'?'Trailer':'Center'} fin box · ${money(XFEE.xtr)}</small>`:'')+(c.xqr&&fsKey(b)==='keel'?`<small class="num">+ Quad rear boxes · ${money(XFEE.xqr)}</small>`:'')+(D?((c.asym!==D.asym||c.anose!==D.anose)?`<small>Tail ${st(c.asym||'sym')}, nose ${st(c.anose||'sym')}</small>`:''):(asymOn(c.asym)?`<small class="num">+ Asymmetrical tail, ${c.asym} · ${money(ASYM_FEE)}</small>`:'')+(asymOn(c.anose)?`<small class="num">+ Asymmetrical nose, ${c.anose} · ${money(ANOSE_FEE)}</small>`:''))+(c.tail&&!asymOn(c.asym)?`<small class="num">+ ${L(TAILS,c.tail)} tail · ${money(TAIL_FEE)}</small>`:'')+(wingOn(c)?`<small class="num">+ ${L(WINGS,c.wing)} · ${money(WING_FEE[c.wing])}</small>`:c.wing==='0'?'<small>No wing</small>':'')+(c.swid&&twOK(b,c)?`<small>Tail block ${c.swid==='9.5'?'9 1/2':c.swid}″ wide</small>`:'')+(c.sdep&&!asymOn(c.asym)&&(c.tail==='swallow'||(!c.tail&&TW_MAP[b.tail]==='swallow'))?`<small>Swallow ${c.sdep}″ deep</small>`:'')+(c.rail?`<small>${L(RAILS,c.rail)} rails</small>`:'')+(anyArea(c)?`<small class="num">+ ${finishName(c)} · ${money(solidFee(b))}</small>`:c.clear?'<small>Clear finish</small>':'')+(c.clear==='solid'&&areas(c).r?`<small class="num">+ Rail spray, ${colName(areas(c).r)} · ${money(RAILSPR_FEE)}</small>`:'')+(c.clear==='solid'&&c.clap?`<small class="num">+ Cut lap, ${sideTxt(c.clap)} · ${money(sidesN(c.clap)*CLAP_FEE)}</small>`:'')+(c.clear==='solid'&&c.lpin?`<small class="num">+ Lap pinline, ${colName(c.lpcol||'1d1f1e')}, ${sideTxt(c.lpin)} · ${money(sidesN(c.lpin)*LPIN_FEE)}</small>`:'')+(railFeeOf(c)?`<small class="num">+ Rail paint · ${money(railFeeOf(c))}</small>`:'')+(c.rchk?`<small class="num">+ Rail checkers · ${money(RAILCHK_FEE)}</small>`:'')+(c.pin?`<small class="num">+ ${c.pin==='2'?'Double pinlines':'Pinline'}, ${colName(c.pcol||PIN_DEF)} · ${money(PIN_FEE[c.pin])}</small>`:'')+(false?'':((c.lcol||c.lsz||(c.lg&&Object.keys(c.lg).length))?`<small>Logos: ${logoName(c).slice(7)}</small>`:''))+artSides(c).map(sd=>`<small class="num">+ ${artLabel(c,sd)} · ${money(artFee(c,sd))}</small>`).join('')+patList(c).map(([ty,sd])=>`<small class="num">+ ${ty==='chk'?'2″ checkers':'2″ stars'}, ${sd} · ${money(PAT_FEE[ty])}</small>`).join('')};
 const custB=b=>{const c=cstOf(b);return (c.tail||c.wing||c.asym||c.anose||c.swid||c.sdep)?Object.assign({},b,{_cust:c}):b};
 const PRICE_BY_LEN={petiolaris:[[68,1745],[100,2145]]};   // premium retro single fin: $1,745 at 5′8″ up to $2,145 at 8′4″
 // list prices land on ...45 or ...95 (round down to the nearest; prices already there stay)
@@ -1060,14 +1061,14 @@ function noseRound(r,b){if(!r||r.asym||r.anose||!r.at)return r;const cat=(b&&b.c
   const o=Object.assign({},r,{at,noseFlat:tgt});_olNose.set(r,o);return o}
 // Tail: no dips or hollows in the rail line running into the tail (keeps the last stretch of rail convex).
 const _olTail=new WeakMap();
-function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;if(_olTail.has(r))return _olTail.get(r);
+function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;const cw=b._cust&&b._cust.wing;if(cw==='1'||cw==='2'||(!cw&&b.o&&b.o.wing))return r; // wings are meant to step inif(_olTail.has(r))return _olTail.get(r);
   const a0=r.at,L=b.len,X0=L-Math.min(16,L*.2),pts=[];for(let x=X0;x<=L+1e-9;x+=.1)pts.push([Math.min(x,L),a0(Math.min(x,L))]);
   const H=[];for(const p of pts){while(H.length>=2){const a=H[H.length-2],c=H[H.length-1];if((c[0]-a[0])*(p[1]-a[1])-(c[1]-a[1])*(p[0]-a[0])>=0)H.pop();else break}H.push(p)}
   const at=x=>{if(x<=X0||x>L)return a0(x);for(let i=1;i<H.length;i++)if(x<=H[i][0]){const a=H[i-1],c=H[i];return c[0]===a[0]?c[1]:a[1]+(c[1]-a[1])*(x-a[0])/(c[0]-a[0])}return a0(x)};
   const o=Object.assign({},r,{at});_olTail.set(r,o);return o}
 function outline(b){return tailSmooth(noseRound(outline1(b),b),b)}
 function outline1(b){const r0=outline0(b),c=b._cust||{},tk=(r0.ctail||((c.tail||'')===''?b.tail:''))||'';
-  if(!SQ_P[tk]||r0.asym||r0.anose||c.wing||!r0.closed)return r0;
+  if(!SQ_P[tk]||r0.asym||r0.anose||wingOn(c)||!r0.closed)return r0;
   const key=b.id+'|'+b.len+'|'+b.w+'|'+JSON.stringify([c.tail,c.swid,c.sdep]);if(_olSq.has(key))return _olSq.get(key);
   const at0=r0.at,len=b.len,hE=at0(len-.01)/2;if(!(hE>.6)){_olSq.set(key,r0);return r0}
   const P=SQ_P[tk],a=Math.min(3,Math.max(.9,hE*SQ_A[tk])),xa=len-a,h0=at0(xa)/2,sl=(at0(xa+.05)-at0(xa-.05))/.1/2;
@@ -1097,7 +1098,7 @@ function outline0(b){if(!b._cust&&ASYM_DEF[b.id])b=Object.assign({},b,{_cust:ASY
     at=x=>{if(x<=xw)return base(x);if(x>=len)return 2*hbr;return Y(x,best[1],best[2])};
     hb=hbr;closed=true;ctail=c.tail;
   }
-  if(c.wing){const pos=c.wing==='2'?[6,11]:[8],a0=at;
+  if(wingOn(c)){const pos=c.wing==='2'?[5.5,11]:[9],a0=at;
     const pm=Math.min(...pos);at=x=>{let y=a0(x);pos.forEach(p=>{const v=Math.max(0,Math.min(1,(x-(len-p)+.5)/1));y-=.55*v*v*(3-2*v)});if(x>len-pm+.5&&x<len){const q=(x-(len-pm+.5))/(pm-.5);y+=.32*Math.sin(Math.PI*q)}return Math.max(0,y)}}
     if(c.asym||c.anose){
     // Asymmetric tail and/or nose, following classic asymmetrical layouts. Toe-side rail: longer and straighter.
@@ -1138,10 +1139,10 @@ function outline0(b){if(!b._cust&&ASYM_DEF[b.id])b=Object.assign({},b,{_cust:ASY
     const sl=(f,x,dir)=>(f(x+dir*.02)-f(x))/.02/2*dir; // true rail slope at the join, so the nose/tail closure meets the rail with no corner
     at=x=>(atR(x)+atL(x))/2;
     const r={at,atR,atL,stR,stL,endR,endL,slR:TS?sl(atR,endR,-1):0,slL:TS?sl(atL,endL,-1):0,nslR:NS?sl(atR,stR,1):0,nslL:NS?sl(atL,stL,1):0,
-      tc:0,hbEnd:TS?0:hb,closed:TS?true:closed||!!c.wing,ctail:TS?null:ctail,asym:TS,anose:NS};
+      tc:0,hbEnd:TS?0:hb,closed:TS?true:closed||wingOn(c),ctail:TS?null:ctail,asym:TS,anose:NS};
     _ol.set(key,r);return r;
   }
-const r={at,tc:0,hbEnd:hb,closed:closed||!!c.wing,ctail,sdep:c.tail==='swallow'&&c.sdep?+c.sdep:0};_ol.set(key,r);return r;
+const r={at,tc:0,hbEnd:hb,closed:closed||wingOn(c),ctail,sdep:c.tail==='swallow'&&c.sdep?+c.sdep:0};_ol.set(key,r);return r;
 }
 // Per-model smooth tail curve (one continuous concave curve from wide point to tail block; hb = tail block width in inches)
 // Models whose tail is the nose template flipped end for end
@@ -1168,7 +1169,7 @@ function baseOutline(b){
     let y;
     if(x<=wp){const u=x/wp;y=h*Math.pow(1-Math.pow(1-u,a),1/S.bN)}
     else{const u=(x-wp)/(len-wp);y=hb+(h-hb)*Math.pow(Math.max(0,1-Math.pow(u,c)),1/S.dT)}
-    if(b.o.wing){const w0=len-b.o.wing.pos,v=Math.max(0,Math.min(1,(x-w0+.6)/1.2));y-=b.o.wing.d/2*v*v*(3-2*v)}
+    if(b.o.wing&&!(b._cust&&b._cust.wing)){const w0=len-b.o.wing.pos,v=Math.max(0,Math.min(1,(x-w0+.6)/1.2));y-=b.o.wing.d/2*v*v*(3-2*v)}
     return 2*Math.max(0,y)};
   const TC=TAIL_CURVE[b.id];let at2=at;if(MIRROR[b.id]){const a1=at,hl=len/2;let xw0=0,m0=0;for(let x=0;x<=len;x+=.25){const v=a1(x);if(v>m0){m0=v;xw0=x}}const fr=x=>a1(Math.min(xw0,x*xw0/hl));at2=x=>x<0||x>len?0:(x<=hl?fr(x):fr(len-x))}else if(TC){let xw=0,mw=0;for(let x=0;x<=len;x+=.25){const v=at(x);if(v>mw){mw=v;xw=x}}const hh=mw/2,hb2=TC.hb/2;at2=x=>{if(x<=xw)return at(x);if(x>=len)return 0;const u=(x-xw)/(len-xw);return 2*(hb2+(hh-hb2)*Math.pow(Math.max(0,1-Math.pow(u,TC.c)),1/TC.d))}}const r={at:at2,tc:0,hbEnd:MIRROR[b.id]?0:TC?TC.hb/2:hb,shape:S};_ol.set(key,r);return r;
 }
@@ -4625,6 +4626,7 @@ const STUDIO=(function(){
       ${sec('Bottom color','',swatches('b'))}
       ${fs?sec('Fins','',`<div class="tzCards">${finCards}</div>`):''}
       ${sec('Tail shape',c.tail&&!asymOn(c.asym)?plus(TAIL_FEE):'',chips(c.tail,TAILS,'data-tzt',v=>asymOn(c.asym)?0:TAIL_FEE))}
+      ${asymOn(c.asym)?'':sec('Wings',wingOn(c)?plus(WING_FEE[c.wing]):'',chips('wing:'+(c.wing||''),(b.o&&b.o.wing?WINGS.map(([v,l])=>['wing:'+v,v===''?`Model wing · ${b.o.wing.pos}″ up`:l]):[['wing:','No wing']].concat(WINGS.filter(w=>w[0]==='1'||w[0]==='2').map(([v,l])=>['wing:'+v,l]))),'data-tzo'))}
       ${(c.tail==='swallow'||(!c.tail&&(TW_MAP[b.tail]==='swallow'||b.tail==='swallow')))&&!asymOn(c.asym)?sec('Swallow depth','Included',chips('sdep:'+(c.sdep||''),[['sdep:','Standard'],['sdep:1','1″ shallow'],['sdep:3','3″'],['sdep:6','6″ deep']],'data-tzo')):''}
       ${sec('Rails','Included',chips(c.rail,CAD.railOpts(b),'data-tzr'))}
       ${sec('Bottom contour','Included',chips(c.botc,[['',`Model · ${CAD.botLabel(b).replace(/ \(model\)$/,'')}`],...CAD.CONTOURS],'data-tzb'))}
@@ -5355,7 +5357,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 2:45 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 4:15 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
