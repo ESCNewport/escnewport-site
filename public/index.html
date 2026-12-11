@@ -3818,7 +3818,7 @@ const CAD=(function(){
     const MN=tt==='moon';
     if(!env&&(tt==='swallow'||tt==='dove'||MN)){
       const xe=L,dp=MN?Math.max(.75,Math.min(1.15,(pr0.hbEnd||0)*.3)):Math.min(L*.2,pr0.closed?(pr0.sdep||(pr0.ctail?3:((G.b.o&&G.b.o.sd)||2))):((G.b.o&&G.b.o.sd)||(pr0.hbEnd||0)*.9));
-      const hr=Math.min(G.wR(xe),G.wL(xe))/2*.97,xa=xe-dp;
+      const hr=Math.min(G.wR(xe),G.wL(xe))/2*.995,xa=xe-dp;
       if(dp>.3&&hr>.3){const pts=[];for(let i=0;i<=60;i++){const t=i/60,u=1-t,P0=[xa,0],C1=MN?[xa,hr*.4]:[xa+dp*.45,hr*.14],C2=MN?[xe-dp*.8,hr*.8]:[xe,hr*.5],P3=[xe,hr];
           pts.push([u*u*u*P0[0]+3*u*u*t*C1[0]+3*u*t*t*C2[0]+t*t*t*P3[0],u*u*u*P0[1]+3*u*u*t*C1[1]+3*u*t*t*C2[1]+t*t*t*P3[1]])}
         const yn=x=>{for(let i=1;i<pts.length;i++)if(pts[i][0]>=x){const a=pts[i-1],c=pts[i],f=c[0]>a[0]?(x-a[0])/(c[0]-a[0]):1;return a[1]+(c[1]-a[1])*f}return hr};
@@ -3828,8 +3828,21 @@ const CAD=(function(){
       for(let i=0;i<=NM;i++)xb.push(notch.xa*(.5-.5*Math.cos(Math.PI*i/NM)));
       for(let i=0;i<=NT;i++)xt.push(notch.xa+(notch.xe-.02-notch.xa)*i/NT);
       tube(xb,loop);
-      [1,-1].forEach(s=>tube(xt,(x,side)=>{const z0=G.rk(x),lo=Math.min(notch.yn(x),(s>0?G.wR(x):G.wL(x))/2-.02),hi=(s>0?G.wR(x):G.wL(x))/2,c=s*(lo+hi)/2,hw=Math.max(.01,(hi-lo)/2);
-        return halfSection(G,x,hw).map((p,i)=>[x,c+side*p[0],z0+p[1],i<=NB-1+NL?1:0])}))}
+      // Each tip is the board's own cross-section cut at the notch: same bottom, rail and deck as the body, with a
+      // small rounded edge where it's cut, so the tail reads as one smooth, finished piece (no separate mini-rails).
+      const KE=8,itp=(A,y)=>{for(let i=1;i<A.length;i++){const a=A[i-1],c=A[i];if((y-a[0])*(y-c[0])<=0&&a[0]!==c[0])return a[1]+(c[1]-a[1])*(y-a[0])/(c[0]-a[0])}return Math.abs(y-A[0][0])<Math.abs(y-A[A.length-1][0])?A[0][1]:A[A.length-1][1]};
+      [1,-1].forEach(s=>tube(xt,(x,side)=>{if(side<0)return [[x,0,0,0],[x,0,0,0]];
+        const z0=G.rk(x),hi=(s>0?G.wR(x):G.wL(x))/2,lo=Math.min(notch.yn(x),hi-.004),Pf=halfSection(G,x,hi);
+        const bot=Pf.slice(0,NB),rail=Pf.slice(NB,NB+NL+NU),dk=[rail[rail.length-1]].concat(Pf.slice(NB+NL+NU));
+        const he=bot[NB-1][0],hd=rail[rail.length-1][0],rr=Math.max(.015,Math.min(.25,(hi-lo)*.35));
+        const yb0=Math.min(lo+rr,he-.004),yd0=Math.min(lo+rr,hd-.004),zb=itp(bot,yb0),zd=itp(dk,yd0),P=[];
+        for(let i=0;i<NB;i++){const y=yb0+(he-yb0)*i/(NB-1);P.push([y,i===NB-1?bot[NB-1][1]:itp(bot,y),1])}
+        rail.forEach((p,i)=>P.push([p[0],p[1],i<NL?1:0]));
+        for(let i=1;i<=ND;i++){const y=hd+(yd0-hd)*i/ND;P.push([y,itp(dk,y),0])}
+        const ey=Math.min(yb0,yd0),ry=Math.max(.008,ey-lo),zc=(zd+zb)/2,rz=(zd-zb)/2;
+        for(let k=1;k<=KE;k++){const th=Math.PI/2+Math.PI*k/(KE+1);P.push([ey+ry*Math.cos(th),zc+rz*Math.sin(th),th>Math.PI?1:0])}
+        let ym=Infinity;P.forEach(p=>{ym=Math.min(ym,p[0])});const sq=ym<lo?(hi-lo)/Math.max(1e-6,hi-ym):1; // pinch toward the tip so it ends in a clean point
+        const ring=P.map(p=>[x,s*(sq<1?hi-(hi-p[0])*sq:p[0]),z0+p[1],p[2]]);return s>0?ring:ring.reverse()}))}
     let V=0;for(let i=0;i<idx.length;i+=3){const a=idx[i]*3,b2=idx[i+1]*3,c=idx[i+2]*3;
       V+=(pos[a]*(pos[b2+1]*pos[c+2]-pos[b2+2]*pos[c+1])-pos[a+1]*(pos[b2]*pos[c+2]-pos[b2+2]*pos[c])+pos[a+2]*(pos[b2]*pos[c+1]-pos[b2+1]*pos[c]))/6}
     if(V<0)for(let i=0;i<idx.length;i+=3){const t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t} // outward-facing triangles for CAM
@@ -5314,7 +5327,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 9:55 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 10 · 10:05 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
