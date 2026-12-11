@@ -2417,12 +2417,10 @@ function boardSVG(b,opt={}){
 }
 function logos(b,f,cx,y0,L,W,bottom){
   if(b._plain)return '';
-  const GA=420/385, WA=900/302;
-  const gw=W*.38,gh=gw*GA,gy=y0+L*.19;
-  let out=`<image href="${EMB}" x="${cx-gw/2}" y="${gy-gh/2}" width="${gw}" height="${gh}"/>`;
-  const ll=Math.min(L*.12,W*.8), t=railT(b,b.len,ll*b.len/L), lh=ll/WA, hw=W/2*f(t), yc=y0+L*t, inset=hw-lh/2-W*.045;
-  [[1,90],[-1,-90]].forEach(([s,r])=>{const x=cx+s*inset;
-    out+=`<image href="${WORD}" x="${x-ll/2}" y="${yc-lh/2}" width="${ll}" height="${lh}" transform="rotate(${r} ${x} ${yc})"/>`});
+  // same standard layout as the designer (griffin near the nose + one ESCN across the tail), so every page matches
+  const D=lgDefs(b,f,W,L,bottom,{});let out='';
+  Object.keys(D).forEach(k=>{const d=D[k];if(!d||!d.img)return;const x=cx+(d.u||0)*W/2,y=y0+L*d.t;
+    out+=`<image href="${d.img}" x="${(x-d.w/2).toFixed(2)}" y="${(y-d.h/2).toFixed(2)}" width="${d.w.toFixed(2)}" height="${d.h.toFixed(2)}"${d.r?` transform="rotate(${d.r} ${x.toFixed(2)} ${y.toFixed(2)})"`:''}/>`});
   return out;
 }
 // Fin box setups: positions are the trailing end of each box, inches up from the tail; 'in' = inches in from the rail
@@ -5357,7 +5355,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 2:25 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 2:35 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
