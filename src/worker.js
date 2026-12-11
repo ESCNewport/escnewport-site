@@ -467,7 +467,8 @@ async function sig(env, what) {
   const b = await crypto.subtle.sign('HMAC', await key(env), new TextEncoder().encode(what));
   return b64u(b).slice(0, 24);
 }
-const SHIP_BOARD = 85, DEPOSIT = 250;
+const SHIP_BOARD = 85, DEPOSIT = 250;   // defaults; quotes carry their own shipping tier, and boards over $2,500 take a $500 deposit
+const depFor = price => price > 2500 ? 500 : DEPOSIT, shipOfQ = d => (d.quote && Number.isInteger(d.quote.ship)) ? d.quote.ship : SHIP_BOARD;
 function monthly(t) { const dn = Math.round(t * 0.2), A = t - dn, r = 9.99 / 1200, n = 12; return { dn, m: A * r / (1 - Math.pow(1 + r, -n)) }; }
 const usd = n => '$' + Math.round(n).toLocaleString('en-US');
 async function getReq(env, id) {
@@ -479,11 +480,11 @@ async function putReq(env, id, d) {
   await env.DB.prepare("UPDATE docs SET data=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE collection='requests' AND id=?").bind(JSON.stringify(d), id).run();
 }
 async function quoteButtons(env, id, d) {
-  const t = await sig(env, 'quote:' + id), total = d.quote.price + SHIP_BOARD, mo = monthly(total);
+  const t = await sig(env, 'quote:' + id), total = d.quote.price + shipOfQ(d), mo = monthly(total);
   const link = p => `https://escnewport.com/?q=${id}&t=${t}&pay=${p}`;
   const b = (href, label, sub, main) => `<tr><td style="padding:0 0 10px"><a href="${href}" style="display:block;text-align:center;padding:14px 16px;border-radius:999px;text-decoration:none;font-weight:700;font-size:17px;${main ? 'background:#ae8942;color:#fff' : 'background:#fff;color:#50493a;border:1px solid #c3d4cf'}">${label}<br><span style="font-weight:400;font-size:13px;${main ? 'color:#fff' : 'color:#7e7869'}">${sub}</span></a></td></tr>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 6px">
-    ${b(link('dep'), `Reserve · ${usd(DEPOSIT)} today`, `Balance ${usd(total - DEPOSIT)} when your board is ready`, true)}
+    ${b(link('dep'), `Reserve · ${usd(depFor(d.quote.price))} today`, `Balance ${usd(total - depFor(d.quote.price))} when your board is ready`, true)}
     ${b(link('full'), `Pay in full · ${usd(total)}`, 'Board and shipping', false)}
     ${b(link('mo'), `Monthly · about ${usd(mo.m)}/mo`, `${usd(mo.dn)} down, 12 months (estimate)`, false)}</table>`;
 }
@@ -491,16 +492,16 @@ async function quoteEmail(env, id, d, reminder) {
   const pic = d.img ? `<p style="margin:14px 0"><img src="https://escnewport.com/d/${id}.jpg" alt="${escH(d.design)}" width="460" style="width:100%;max-width:460px;height:auto;border-radius:12px;display:block"></p>` : '';
   const first = d.name ? escH(d.name.split(' ')[0].replace(/\.+$/, '')) : '';
   const head = reminder
-    ? `<p>Hi${first ? ' ' + first : ''}, your <b>${escH(d.design)}</b> is still waiting for you. Reserve it for ${usd(DEPOSIT)} to hold your place in the shaping queue, or reply with any questions.</p>`
+    ? `<p>Hi${first ? ' ' + first : ''}, your <b>${escH(d.design)}</b> is still waiting for you. Reserve it for ${usd(depFor(d.quote.price))} to hold your place in the shaping queue, or reply with any questions.</p>`
     : `<p>Hi${first ? ' ' + first : ''}, thanks for sending your <b>${escH(d.design)}</b>. Here's your price.</p>`;
   const note = d.quote.note ? `<p style="white-space:pre-wrap;background:#e9f4f0;border-radius:12px;padding:12px 14px">${escH(d.quote.note)}</p>` : '';
-  const price = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0;font-size:16px"><tr><td>Your board${d.model ? ' · ' + escH(d.model) : ''}</td><td align="right"><b>${usd(d.quote.price)}</b></td></tr><tr><td style="color:#7e7869">Shipping &amp; freight</td><td align="right" style="color:#7e7869">${usd(SHIP_BOARD)}</td></tr><tr><td style="padding-top:6px;border-top:1px solid #c3d4cf"><b>Total</b></td><td align="right" style="padding-top:6px;border-top:1px solid #c3d4cf"><b>${usd(d.quote.price + SHIP_BOARD)}</b></td></tr></table>`;
+  const price = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0;font-size:16px"><tr><td>Your board${d.model ? ' · ' + escH(d.model) : ''}</td><td align="right"><b>${usd(d.quote.price)}</b></td></tr><tr><td style="color:#7e7869">Shipping &amp; freight <small>(free if you pick up at the shop)</small></td><td align="right" style="color:#7e7869">${usd(shipOfQ(d))}</td></tr><tr><td style="padding-top:6px;border-top:1px solid #c3d4cf"><b>Total</b></td><td align="right" style="padding-top:6px;border-top:1px solid #c3d4cf"><b>${usd(d.quote.price + shipOfQ(d))}</b></td></tr></table>`;
   const stop = reminder ? `<p style="color:#7e7869;font-size:13px">Not for you right now? <a href="https://escnewport.com/unsubscribe?r=${id}&t=${await sig(env, 'stop:' + id)}" style="color:#ae8942">Stop reminders</a>. This is the only reminder we send.</p>` : '';
   await sendMail(env, {
     to: d.email,
     subject: reminder ? `Your ${d.design} is still waiting` : `Your ESCN quote: ${d.design} · ${usd(d.quote.price)}`,
     html: shell(reminder ? 'Still thinking it over?' : 'Your quote', `${head}${pic}${note}${price}${await quoteButtons(env, id, d)}<p style="color:#7e7869;font-size:14px">Each button opens your exact design in the bag with that payment option ready. Custom boards take 4–8 weeks. The deposit is fully refundable until shaping starts. Questions? Just reply to this email.</p>${stop}`),
-    text: `${reminder ? 'Your ' + d.design + ' is still waiting.' : 'Your ESCN quote for ' + d.design + '.'}\n\nBoard: ${usd(d.quote.price)}\nShipping: ${usd(SHIP_BOARD)}\nTotal: ${usd(d.quote.price + SHIP_BOARD)}\n${d.quote.note ? '\n' + d.quote.note + '\n' : ''}\nReserve for ${usd(DEPOSIT)}: https://escnewport.com/?q=${id}&t=${await sig(env, 'quote:' + id)}&pay=dep\n\nQuestions? Reply to this email.\n\nESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
+    text: `${reminder ? 'Your ' + d.design + ' is still waiting.' : 'Your ESCN quote for ' + d.design + '.'}\n\nBoard: ${usd(d.quote.price)}\nShipping: ${usd(shipOfQ(d))}\nTotal: ${usd(d.quote.price + shipOfQ(d))}\n${d.quote.note ? '\n' + d.quote.note + '\n' : ''}\nReserve for ${usd(depFor(d.quote.price))}: https://escnewport.com/?q=${id}&t=${await sig(env, 'quote:' + id)}&pay=dep\n\nQuestions? Reply to this email.\n\nESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
   });
 }
 async function sendQuote(req, env, me) {
@@ -509,7 +510,8 @@ async function sendQuote(req, env, me) {
   const d = await getReq(env, b.id); if (!d) return json({ error: 'not_found' }, 404);
   const price = Math.round(+b.price);
   if (!(price >= 50 && price <= 100000)) return json({ error: 'price' }, 400);
-  d.quote = { price, note: str(b.note, 2000), sentAt: Date.now() };
+  const ship = [0, 85, 125, 195].includes(+b.ship) ? +b.ship : SHIP_BOARD;
+  d.quote = { price, ship, note: str(b.note, 2000), sentAt: Date.now() };
   delete d.reminded;
   await putReq(env, b.id, d);
   await quoteEmail(env, b.id, d, false);
@@ -591,7 +593,7 @@ async function orderEmails(env, o) {
   const cu = o.cu || {}, total = usd(o.total || 0), pay = payLabel(o.pay);
   await sendMail(env, { to: SHOP.email, replyTo: okEmail(cu.email) ? cu.email : SHOP.email,
     subject: `New order SO-${o.no} · ${total}${o.pay && o.pay.mode === 'deposit' ? ' (reserved)' : ''}`,
-    html: shell(`New order SO-${escH(o.no)}`, `<p><b>${escH(cu.name || 'Customer')}</b>${cu.email ? ' · ' + escH(cu.email) : ''}${cu.phone ? ' · ' + escH(cu.phone) : ''}</p>${itemsHTML(o)}<p>Total <b>${total}</b>${pay ? '<br>' + escH(pay) : ''}</p>${cu.addr ? `<p style="white-space:pre-wrap;color:#7e7869">${escH(cu.addr)}</p>` : ''}<p><a href="https://escnewport.com/#orders" style="color:#ae8942;font-weight:700">Open Shop orders</a></p>`),
+    html: shell(`New order SO-${escH(o.no)}`, `<p><b>${escH(cu.name || 'Customer')}</b>${cu.email ? ' · ' + escH(cu.email) : ''}${cu.phone ? ' · ' + escH(cu.phone) : ''}</p>${itemsHTML(o)}<p>Total <b>${total}</b>${pay ? '<br>' + escH(pay) : ''}${o.pickup ? '<br><b>Pick up at the shop</b> (no shipping)' : ''}</p>${cu.addr ? `<p style="white-space:pre-wrap;color:#7e7869">${escH(cu.addr)}</p>` : ''}<p><a href="https://escnewport.com/#orders" style="color:#ae8942;font-weight:700">Open Shop orders</a></p>`),
     text: `New order SO-${o.no} · ${total}\n${cu.name || ''} ${cu.email || ''} ${cu.phone || ''}\n${(o.items || []).map(i => '- ' + i.name).join('\n')}\n${pay}` });
   if (okEmail(cu.email)) await sendMail(env, { to: cu.email,
     subject: `Your ESCN order SO-${o.no}`,

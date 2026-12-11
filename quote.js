@@ -63,7 +63,7 @@
 
   /* ---------- owner: "Send quote" inside the Designs list ---------- */
   async function suggested(code) {
-    try { const d = await designFromCode(code); if (!d || !BY[d.id]) return null; return Math.round(withCfg({ id: d.id, cfg: { cst: d.cst, ord: d.ord } }, b => boardTotal(b))); } catch (e) { return null; }
+    try { const d = await designFromCode(code); if (!d || !BY[d.id]) return null; return withCfg({ id: d.id, cfg: { cst: d.cst, ord: d.ord } }, b => ({ price: Math.round(boardTotal(b)), ship: (() => { const k = S.pickup; S.pickup = false; try { return shipBoard(b); } finally { S.pickup = k; } })() })); } catch (e) { return null; }
   }
   const field = 'width:100%;box-sizing:border-box;margin:4px 0 10px;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.25);color:inherit;font:16px -apple-system,system-ui,sans-serif';
   document.addEventListener('click', async e => {
@@ -71,14 +71,14 @@
     e.preventDefault(); e.stopPropagation();
     const id = b.getAttribute('data-quote'), code = b.getAttribute('data-code'), box = b.closest('[data-req]').querySelector('[data-qform]');
     if (box.innerHTML) { box.innerHTML = ''; return; }
-    box.innerHTML = `<div style="margin-top:10px;padding:12px;border-radius:12px;background:rgba(0,0,0,.2)"><label style="font-size:14px;opacity:.8">Board price (shipping $85 is added)<input data-price type="number" inputmode="numeric" min="50" step="5" style="${field}" placeholder="Working it out…"></label><label style="font-size:14px;opacity:.8">Note to the customer (optional)<textarea data-qnote rows="3" maxlength="2000" style="${field}" placeholder="Love it. Koa’s name in gold leaf by the fin is included."></textarea></label><p data-qerr style="color:#ffb4a0;margin:0 0 8px;display:none"></p><button data-qsend style="width:100%;padding:12px;border:0;border-radius:999px;background:#d9893f;color:#1b1209;font:700 16px -apple-system,system-ui,sans-serif">Email quote</button><p style="font-size:12px;opacity:.65;margin:8px 2px 0">They get Reserve ($250 today), Pay in full and Monthly buttons. If they haven’t ordered in 5 days, one reminder goes out automatically.</p></div>`;
+    box.innerHTML = `<div style="margin-top:10px;padding:12px;border-radius:12px;background:rgba(0,0,0,.2)"><label style="font-size:14px;opacity:.8">Board price (shipping $85 is added)<input data-price type="number" inputmode="numeric" min="50" step="5" style="${field}" placeholder="Working it out…"></label><label style="font-size:14px;opacity:.8">Shipping<select data-qship style="${field}"><option value="85">$85 · under 7′</option><option value="125">$125 · 7′ to 8′11″</option><option value="195">$195 · 9′ and over</option><option value="0">Free · pick up at the shop</option></select></label><label style="font-size:14px;opacity:.8">Note to the customer (optional)<textarea data-qnote rows="3" maxlength="2000" style="${field}" placeholder="Love it. Koa’s name in gold leaf by the fin is included."></textarea></label><p data-qerr style="color:#ffb4a0;margin:0 0 8px;display:none"></p><button data-qsend style="width:100%;padding:12px;border:0;border-radius:999px;background:#d9893f;color:#1b1209;font:700 16px -apple-system,system-ui,sans-serif">Email quote</button><p style="font-size:12px;opacity:.65;margin:8px 2px 0">They get Reserve ($250 today, $500 on boards over $2,500), Pay in full and Monthly buttons. If they haven’t ordered in 5 days, one reminder goes out automatically.</p></div>`;
     const pr = box.querySelector('[data-price]');
-    if (code) suggested(code).then(v => { if (v && !pr.value) pr.value = v; pr.placeholder = v ? '' : 'Enter a price'; }); else pr.placeholder = 'Enter a price';
+    if (code) suggested(code).then(v => { if (v && !pr.value) pr.value = v.price; if (v) box.querySelector('[data-qship]').value = String(v.ship); pr.placeholder = v ? '' : 'Enter a price'; }); else pr.placeholder = 'Enter a price';
     box.querySelector('[data-qsend]').addEventListener('click', async ev => {
       const btn = ev.currentTarget, err = box.querySelector('[data-qerr]'), price = Math.round(+pr.value);
       if (!(price >= 50)) { err.textContent = 'Enter the board price.'; err.style.display = 'block'; return; }
       btn.disabled = true; btn.textContent = 'Sending…';
-      const r = await fetch('/api/quote', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, price, note: box.querySelector('[data-qnote]').value.trim() }) }).catch(() => null);
+      const r = await fetch('/api/quote', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, price, ship: +box.querySelector('[data-qship]').value, note: box.querySelector('[data-qnote]').value.trim() }) }).catch(() => null);
       if (r && r.ok) { box.innerHTML = `<p style="color:#9be29b;font-weight:600;margin:10px 0 0">✓ Quote for ${usd(price)} emailed.</p>`; b.textContent = 'Send new quote'; }
       else { btn.disabled = false; btn.textContent = 'Email quote'; err.textContent = 'Could not send. Try again.'; err.style.display = 'block'; }
     });
