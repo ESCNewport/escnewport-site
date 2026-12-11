@@ -862,12 +862,12 @@ const BOARDS=[
   blurb:'A high-performance longboard built on the modern progressive-log movement: a pulled, refined nose for clean entry, wide point set well ahead of center for glide and nose time, a gently rolled rail through the middle and a tucked, rounded tail that releases on command. Continuous rocker with a little more lift in the nose and tail for vertical turns and tight pockets, yet enough flat through the middle to trim and noseride. A longboard that turns like a shortboard.'}
 ];
 // Every extra charge carries a 30% increase (rounded to the dollar)
-function up(n){return Math.round(n*1.3)}
+function up(n){return Math.round(n*1.3/5)*5}   // option prices land on clean $5 steps
 const EXTRAS=[
  {k:'fins',l:'Fin set',d:b=>({Thruster:'Thruster set',Quad:'Quad set',Twin:'Keel twin set','2+1':'10″ center + side bites',Single:'10″ single fin'}[b.fins]),p:b=>({Thruster:95,Quad:115,Twin:125,'2+1':110,Single:80}[b.fins])},
  {k:'leash',l:'Leash',d:b=>Lo(b)>=96?'10′ ankle leash':Lo(b)>=84?'8′ leash':'6′ comp leash',p:b=>Lo(b)>=96?55:45},
  {k:'pad',l:'Traction pad',d:()=>'3-piece with arch bar',p:()=>55,ok:b=>b.cat!=='Longboards'},
- {k:'bag',l:'Travel bag upgrade',d:()=>'10 mm padded, replaces the day bag',p:b=>Lo(b)>=96?160:120},
+ {k:'bag',l:'Padded board bag',d:()=>'10 mm padded, sized to your board · not included otherwise',p:b=>Lo(b)>=96?160:120},
  {k:'gloss',l:'Gloss & polish finish',d:()=>'Hand-sanded gloss coat',p:b=>Lo(b)>=96?225:160,build:1},
  {k:'tint',l:'Resin tint',d:()=>'Deck and rails, your color',p:b=>Lo(b)>=96?275:185,build:1},
  {k:'glass',l:'Heavy glass',d:()=>'6+4 oz deck, 6 oz bottom',p:b=>Lo(b)>=96?120:85,build:1},
@@ -920,7 +920,10 @@ let _pcBusy=false;
 const plainCredit=b=>{if(_pcBusy)return 0;try{const c=cstOf(b);if(!c||!c.clear)return 0;const m=BY[b.id]||b,t=EXTRAS.find(x=>x.k==='tint'),tf=t?t.p(b):0,tr=m.pat==='pinline'?PIN_FEE['1']:m.pat==='stripe'?RAILBAND_FEE:0;
   // some models' standard look is already priced as options; switching to clear removes those, so only credit what's left
   _pcBusy=true;const keep=S.cst[b.id];let removed=0;try{S.cst[b.id]={};const d=cstFee(BY[b.id]);S.cst[b.id]={clear:true};removed=Math.max(0,d-cstFee(BY[b.id]))}finally{if(keep===undefined)delete S.cst[b.id];else S.cst[b.id]=keep;_pcBusy=false}
-  return -Math.max(0,tf+tr-removed)}catch(e){_pcBusy=false;return 0}};
+  const raw=-Math.max(0,tf+tr-removed);if(!raw)return 0;
+  // marketing price: land the plain total on ...45 or ...95
+  _pcBusy=true;let pre;try{pre=priceAt(b)+exTotal(b)+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b)}finally{_pcBusy=false}
+  const charm=x=>Math.floor((x+5)/50)*50-5;return charm(pre+raw)-pre}catch(e){_pcBusy=false;return 0}};
 const plainFrom=b=>{const k=S.cst[b.id],o=S.ord[b.id];try{S.cst[b.id]={clear:true};S.ord[b.id]={i:0};return boardTotal(BY[b.id])}catch(e){return b.price}finally{if(k===undefined)delete S.cst[b.id];else S.cst[b.id]=k;if(o===undefined)delete S.ord[b.id];else S.ord[b.id]=o}};
 const plainLabel=b=>{const m=BY[b.id]||b;return 'Clear finish · no resin color'+(m.pat==='pinline'?' or pinline':m.pat==='stripe'?' or rail stripe':'')};
 const boardTotal=b=>priceAt(b)+exTotal(b)+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b)+plainCredit(b);
@@ -1324,7 +1327,7 @@ function docWO(o,i){const s=boardItems(o)[i];if(!s)return '';const due=new Date(
   ...(s.auth?['AUTHENTICATION (AUCTION PIECE)','☐ Artist signs the blank before glassing','☐ Serial + edition number laminated under the glass','☐ Designer signs and dates the stringer',(CHIP_ON?'☐ Seal NTAG 424 DNA chip + QR under the glass near the tail; program chip to open the record':'☐ Seal the QR code under the glass near the tail'),'☐ Photograph the art details before and after glassing; file with the record','☐ Certificate signed by artist and shaper','']:[]),
   'FIN SYSTEM',s.finLabel,...s.finPlan.map(x=>'· '+x),'',
   'GLASS & FINISH',...(shop.length?shop.map(e=>`· ${e.l}: ${e.d}`):['· Standard glass schedule and finish']),'',
-  'PACK WITH BOARD',...(acc.length?acc.map(e=>`· ${e.l}: ${e.d}`):['· Day bag']),'',
+  'PACK WITH BOARD',...(acc.length?acc.map(e=>`· ${e.l}: ${e.d}`):['· Board only (no bag ordered)']),'',
   'NOTES','______________________________','______________________________','',
   'SIGN-OFF','Shaped ________  Glassed ________','Sanded ________  QC ________'].join('\n')}
 function docHist(){const os=fixOrders(),cu=S.cprof||{},spend=os.reduce((s,o)=>s+(o.total||0),0),nItems=os.reduce((s,o)=>s+o.items.length,0),T=tierOf();
@@ -2161,7 +2164,7 @@ Last updated October 2026
 
 · Clothing and goods ship in 2–4 business days. Free U.S. shipping on clothing and goods over $75.
 · Custom boards, including all specialty artwork, take 4–8 weeks (epoxy boards add 2–4 weeks, plus 4–8 weeks more for specialty artwork) and ship boxed and insured, or can be picked up at the shop in Newport Beach.
-· Boards ship with a padded day bag; travel bag upgrades are available at checkout.
+· Board bags are not included. Add a padded board bag at checkout, or choose one of our sail-cloth bags and sleeves.
 · You can follow every board through Shaping, Glassing, Sanding and Ready in You › Orders & documents.`],
  custom:['Custom orders',`CUSTOM ORDERS
 Last updated October 2026
@@ -2727,7 +2730,7 @@ function renderSheet(){setTimeout(miniSync,0);queueMicrotask(sheetBag);queueMicr
       <div class="row"><div class="grow"><b>Board + extras${ordOf(b).custom?' + custom dims':''}</b></div><b class="num">${money(boardTotal(b))}</b></div></div>
      <p class="groupFoot">Every board is built to order in Newport Beach.</p>
      <div class="groupLabel">Shipping</div>
-     <div class="group"><div class="row"><div class="grow">Day bag + freight</div><span class="val num">$85</span></div><div class="row"><div class="grow">Built and shipped in${leadNote(b)?`<small>${leadNote(b)}</small>`:''}</div><span class="val">${leadOf(b)}<small style="display:block;text-align:right">ready ~${readyRange(b)}</small></span></div></div>`;
+     <div class="group"><div class="row"><div class="grow">Board freight, boxed and insured</div><span class="val num">$85</span></div><div class="row"><div class="grow">Built and shipped in${leadNote(b)?`<small>${leadNote(b)}</small>`:''}</div><span class="val">${leadOf(b)}<small style="display:block;text-align:right">ready ~${readyRange(b)}</small></span></div></div>`;
     $('#sheetBar').innerHTML=own?`<span class="pill acc" style="flex:0 0 auto;padding:13px 14px;font-size:14px!important">In quiver</span><button class="pill buy wide" data-buy="${b.id}" style="padding:14px">${inBag?'✓ In bag · View bag':'Add to bag · '+money(boardTotal(b))}</button>`:
      `<button class="pill buy wide" data-buy="${b.id}" style="padding:14px">${inBag?'✓ In bag · View bag':'Add to bag · '+money(boardTotal(b))}</button>`;
   } else if(sheetKind==='prod'){(p=>p.kind==='apparel'||p.kind==='goods'?simpleSheet(p):prodSheet(p))(PROD[curId]);
@@ -5284,7 +5287,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 4:45 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 10 · 5:05 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
