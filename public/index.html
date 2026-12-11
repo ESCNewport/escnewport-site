@@ -924,7 +924,7 @@ const minLenOf=b=>{if(_minLen[b.id]==null){try{_minLen[b.id]=Math.min(...sizes(B
 const priceAt=b=>{const P=PRICE_BY_LEN[b.id];if(!P){const L=(ordOf(b)||{}).L||b.len,st=Math.max(0,Math.floor((L-minLenOf(b)+1e-6)/LEN_STEP));return charm95(b.price+st*LEN_ADD)}const L=(ordOf(b)||{}).L||b.len,[a,c]=P;if(L<=a[0])return charm95(a[1]);return charm95(Math.round((a[1]+(c[1]-a[1])*(L-a[0])/(c[0]-a[0]))/5)*5)};
 // Plain (clear) boards skip the model's standard resin color and its pinline/stripe, so they cost less
 let _pcBusy=false;
-const plainCredit=b=>{if(_pcBusy)return 0;try{const c=cstOf(b);if(!c||!c.clear)return 0;const m=BY[b.id]||b,t=EXTRAS.find(x=>x.k==='tint'),tf=t?t.p(b):0,tr=m.pat==='pinline'?PIN_FEE['1']:m.pat==='stripe'?RAILBAND_FEE:0;
+const plainCredit=b=>{if(_pcBusy)return 0;try{const c=cstOf(b);if(!c||!c.clear)return 0;const m=BY[b.id]||b,t=EXTRAS.find(x=>x.k==='tint'),tf=t?(()=>{const ko=S.ord[b.id];try{S.ord[b.id]={i:0};return t.p(BY[b.id])}finally{if(ko===undefined)delete S.ord[b.id];else S.ord[b.id]=ko}})():0,tr=m.pat==='pinline'?PIN_FEE['1']:m.pat==='stripe'?RAILBAND_FEE:0;
   // some models' standard look is already priced as options; switching to clear removes those, so only credit what's left
   _pcBusy=true;const keep=S.cst[b.id];let removed=0;try{S.cst[b.id]={};const d=cstFee(BY[b.id]);S.cst[b.id]={clear:true};removed=Math.max(0,d-cstFee(BY[b.id]))}finally{if(keep===undefined)delete S.cst[b.id];else S.cst[b.id]=keep;_pcBusy=false}
   const raw=-Math.max(0,tf+tr-removed);if(!raw)return 0;
