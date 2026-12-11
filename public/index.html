@@ -915,7 +915,15 @@ const cstLines=b=>{const c=cstOf(b),L=(a,k)=>(a.find(x=>x[0]===k)||[,''])[1];con
 const custB=b=>{const c=cstOf(b);return (c.tail||c.wing||c.asym||c.anose||c.swid||c.sdep)?Object.assign({},b,{_cust:c}):b};
 const PRICE_BY_LEN={petiolaris:[[76,1195],[96,1575]]};
 const priceAt=b=>{const P=PRICE_BY_LEN[b.id];if(!P)return b.price;const L=(ordOf(b)||{}).L||b.len,[a,c]=P;if(L<=a[0])return a[1];return Math.round((a[1]+(c[1]-a[1])*(L-a[0])/(c[0]-a[0]))/5)*5};
-const boardTotal=b=>priceAt(b)+exTotal(b)+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b);
+// Plain (clear) boards skip the model's standard resin color and its pinline/stripe, so they cost less
+let _pcBusy=false;
+const plainCredit=b=>{if(_pcBusy)return 0;try{const c=cstOf(b);if(!c||!c.clear)return 0;const m=BY[b.id]||b,t=EXTRAS.find(x=>x.k==='tint'),tf=t?t.p(b):0,tr=m.pat==='pinline'?PIN_FEE['1']:m.pat==='stripe'?RAILBAND_FEE:0;
+  // some models' standard look is already priced as options; switching to clear removes those, so only credit what's left
+  _pcBusy=true;const keep=S.cst[b.id];let removed=0;try{S.cst[b.id]={};const d=cstFee(BY[b.id]);S.cst[b.id]={clear:true};removed=Math.max(0,d-cstFee(BY[b.id]))}finally{if(keep===undefined)delete S.cst[b.id];else S.cst[b.id]=keep;_pcBusy=false}
+  return -Math.max(0,tf+tr-removed)}catch(e){_pcBusy=false;return 0}};
+const plainFrom=b=>{const k=S.cst[b.id],o=S.ord[b.id];try{S.cst[b.id]={clear:true};S.ord[b.id]={i:0};return boardTotal(BY[b.id])}catch(e){return b.price}finally{if(k===undefined)delete S.cst[b.id];else S.cst[b.id]=k;if(o===undefined)delete S.ord[b.id];else S.ord[b.id]=o}};
+const plainLabel=b=>{const m=BY[b.id]||b;return 'Clear finish · no resin color'+(m.pat==='pinline'?' or pinline':m.pat==='stripe'?' or rail stripe':'')};
+const boardTotal=b=>priceAt(b)+exTotal(b)+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b)+plainCredit(b);
 const builtToOrder=b=>true;const leadWk=b=>{const e=b&&buildOf(b)==='EPS',a=(()=>{try{return artSides(cstOf(b)).length>0}catch(_){return false}})();return e?(a?[10,20]:[6,12]):[4,8]};const _md=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});const readyRange=(b,from)=>{const t=from||Date.now(),[lo,hi]=leadWk(b);return _md(new Date(t+lo*7*864e5))+' – '+_md(new Date(t+hi*7*864e5))};const isEpoxy=b=>b&&buildOf(b)==='EPS',hasArt=b=>{try{return artSides(cstOf(b)).length>0}catch(e){return false}},leadOf=b=>isEpoxy(b)?(hasArt(b)?'10–20 weeks':'6–12 weeks'):'4–8 weeks',leadNote=b=>isEpoxy(b)?(hasArt(b)?'4–8 weeks build + 2–4 weeks epoxy + 4–8 weeks specialty artwork':'4–8 weeks build + 2–4 weeks epoxy'):(hasArt(b)?'Includes specialty artwork':'');
 const CATS=['All','Shortboards','Fish & Twins','Retro','Mid-lengths','Longboards','Guns & Step-ups'];
 const BY=Object.fromEntries(BOARDS.map(b=>[b.id,b]));
@@ -1265,7 +1273,7 @@ function snapOf(k){const b=BY[k];if(b)return buildSpec(b);const p=pOf(k);
   if(p)return {kind:'prod',id:String(k).split('~#')[0],name:p.name,line:p.line||'',variant:varOf(k).join(' · '),serial:p.serial||'',price:netOf(p),list:p.price};
   return {kind:'prod',name:String(k),line:'',variant:'',serial:'',price:0,list:0}}
 function bagTotals(keys){const items=keys.filter(i=>BY[i]).map(i=>BY[i]),prods=keys.filter(i=>pOf(i)).map(i=>pOf(i));
-  const boards=items.reduce((s,b)=>s+priceAt(b),0),extras=items.reduce((s,b)=>s+exTotal(b),0),cust=items.reduce((s,b)=>s+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b),0),
+  const boards=items.reduce((s,b)=>s+priceAt(b),0),extras=items.reduce((s,b)=>s+exTotal(b),0),cust=items.reduce((s,b)=>s+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b)+plainCredit(b),0),
     pSub=prods.reduce((s,p)=>s+p.price,0),pSave=prods.reduce((s,p)=>s+p.price-netOf(p),0),agSum=prods.filter(p=>p.kind==='apparel'||p.kind==='goods').reduce((s,p)=>s+netOf(p),0),
     ship=items.length*85+prods.reduce((s,p)=>s+shipOf(p),0)+(agSum>0&&agSum<75?6:0),sub=boards+extras+cust+pSub-pSave;
   return {sub,save:pSave,ship,total:sub+ship}}
@@ -2505,7 +2513,7 @@ function card(b,rail){
     <div class="nm"><span>${esc(b.name)}</span></div>
     <div class="cap">${esc(b.type)} · ${esc(b.fins)}${MODEL_VARS[b.id]?` · <b style="color:var(--accent)">${MODEL_VARS[b.id].length} designs</b>`:''}</div>
     <div class="dims num">${dims(b)}</div>
-    <div class="pr num"><span><span class="cap">from</span> ${money(b.price)}</span><span class="fit"><i style="background:${ft_.c}"></i>${b.vol.toFixed(1)} L</span></div>
+    <div class="pr num"><span><span class="cap">from</span> ${money(plainFrom(b))}</span><span class="fit"><i style="background:${ft_.c}"></i>${b.vol.toFixed(1)} L</span></div>
    </div></div>`;
 }
 const VIEW={};
@@ -2744,7 +2752,7 @@ function likesNudge(){const inCart=i=>S.cart.some(k=>k===i||String(k).split('~')
    const btn=locked?`<button class="pill tint" data-prod="${p.id}" style="padding:8px 14px">View</button>`:pick?`<button class="pill tint" data-prod="${p.id}" style="padding:8px 14px" aria-label="Choose size and color for ${esc(p.name)}">Choose</button>`:`<button class="pill tint" data-likeadd="${p.id}" style="padding:8px 14px" aria-label="Add ${esc(p.name)} to bag">Add</button>`;
    return `<div class="row"><button class="thumb ${p.kind}" data-prod="${p.id}" aria-label="View ${esc(p.name)}" style="border:0;padding:0">${thumbOf(p)}</button><div class="grow"><b>${esc(p.name)}</b><small class="num">${p.soon?'Coming soon':esc(p.line||'')+' · '+money(p.price)}</small></div>${btn}</div>`}).join('')}</div>`}
 function bagRender(hd,bd,br){
-    const items=S.cart.filter(i=>BY[i]).map(i=>BY[i]),prods=S.cart.filter(i=>pOf(i)).map(i=>Object.assign({},pOf(i),{_key:i,_var:varOf(i)})),boards=items.reduce((s,b)=>s+priceAt(b),0),extras=items.reduce((s,b)=>s+exTotal(b),0),cust=items.reduce((s,b)=>s+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b),0),pSub=prods.reduce((s,p)=>s+p.price,0),pSave=prods.reduce((s,p)=>s+p.price-netOf(p),0),sub=boards+extras+cust+pSub-pSave,agSum=prods.filter(p=>p.kind==='apparel'||p.kind==='goods').reduce((s,p)=>s+netOf(p),0),ship=items.length*85+prods.reduce((s,p)=>s+shipOf(p),0)+(agSum>0&&agSum<75?6:0);
+    const items=S.cart.filter(i=>BY[i]).map(i=>BY[i]),prods=S.cart.filter(i=>pOf(i)).map(i=>Object.assign({},pOf(i),{_key:i,_var:varOf(i)})),boards=items.reduce((s,b)=>s+priceAt(b),0),extras=items.reduce((s,b)=>s+exTotal(b),0),cust=items.reduce((s,b)=>s+(ordOf(b).custom?CUSTOM_FEE:0)+cstFee(b)+plainCredit(b),0),pSub=prods.reduce((s,p)=>s+p.price,0),pSave=prods.reduce((s,p)=>s+p.price-netOf(p),0),sub=boards+extras+cust+pSub-pSave,agSum=prods.filter(p=>p.kind==='apparel'||p.kind==='goods').reduce((s,p)=>s+netOf(p),0),ship=items.length*85+prods.reduce((s,p)=>s+shipOf(p),0)+(agSum>0&&agSum<75?6:0);
     hd.innerHTML=`<button class="glassBtn glass" data-close aria-label="Close">${I.x}</button><h3>Bag</h3><span style="width:44px"></span>`;
     bd.innerHTML=(items.length||prods.length)?`<div class="group">${prods.map(p=>`<div class="row"><div class="thumb ${p.kind}">${thumbOf(p)}</div><div class="grow"><b>${esc(p.name)}</b><small>${esc(p.line)}${p.ed?' · '+edLabel(p):''}${p._var.length?' · '+p._var.map(esc).join(' · '):''}</small>${p.serial?`<small class="num">${p.serial}</small>`:''}${p.kind==='bag'?`<small>${p.cloth==='reclaimed'?'Reclaimed vintage sailcloth':'New sailcloth'}</small>`:''}</div><span class="val num">${money(netOf(p))}</span><button class="glassBtn" data-remove="${esc(p._key)}" aria-label="Remove ${esc(p.name)}" style="width:32px;height:32px;color:var(--label2)">${I.x}</button></div>`).join('')}${items.map(b=>{const B=custB(sizedB(b)),o=ordOf(b);return `</div><div class="bagBoard"><div class="bbPics"><figure>${boardSVG(B,{cust:true})}<figcaption>Deck</figcaption></figure><figure>${boardSVG(B,{cust:true,bottom:true})}<figcaption>Bottom</figcaption></figure></div>
   <div class="bbInfo"><div class="bbTop"><b class="bbName">${esc(b.name)}</b><button class="glassBtn" data-remove="${b.id}" aria-label="Remove ${esc(b.name)}" style="width:36px;height:36px;color:var(--label2)">${I.x}</button></div>
@@ -4560,6 +4568,7 @@ const STUDIO=(function(){
         <dl class="tzSum">
           <div><dt>${esc(b.name)} · ${ft(o.L)}</dt><dd>${cash(base)}</dd></div>
           ${artTot?`<div><dt>Artwork</dt><dd>${cash(artTot)}</dd></div>`:''}
+          ${plainCredit(b)?`<div><dt>${plainLabel(b)}</dt><dd>−${cash(-plainCredit(b))}</dd></div>`:''}
           ${cust?`<div><dt>Custom options</dt><dd>${cash(cust)}</dd></div>`:''}
           ${adds?`<div><dt>Add-ons</dt><dd>${cash(adds)}</dd></div>`:''}
           <div class="tot"><dt>Board total</dt><dd>${cash(tot)}</dd></div>
@@ -4581,7 +4590,7 @@ const STUDIO=(function(){
       </section>`;
     body.scrollTop=y;
     const bar=el.querySelector('.tzBar');
-    bar.innerHTML=`<div class="tzBarP">${ESCN_modeOf(id)==='plain'?`<small style="display:block;color:#e0b25a;font-weight:700;letter-spacing:.04em;font-size:11px">PLAIN BOARD · CLEAR</small>`:''}${artTot?`<small style="display:block;color:#e0b25a;font-weight:700;letter-spacing:.04em;font-size:11px">AS SHOWN · WITH ORIGINAL ART</small>`:''}<b class="num">${show(tot)}</b><small>${artTot?`Board alone from ${cash(base)} · `:''}${PAY.mode==='full'?'Pay in full':PAY.mode==='dep'?`Reserve for ${cash(PAY.DEP)} today`:`${PAY.plan.down}% down · ${PAY.plan.term} mo · ${PAY.plan.apr}% APR`}</small></div><button class="tzBuy" data-tzbuy="1">${S.cart.includes(id)?'In your bag · Update':PAY.mode==='dep'?'Reserve':'Add to bag'}</button>`;
+    bar.innerHTML=`<div class="tzBarP">${ESCN_modeOf(id)==='plain'?`<small style="display:block;color:#e0b25a;font-weight:700;letter-spacing:.04em;font-size:11px">PLAIN BOARD · CLEAR · SAVE ${cash(-plainCredit(b))}</small>`:''}${artTot?`<small style="display:block;color:#e0b25a;font-weight:700;letter-spacing:.04em;font-size:11px">AS SHOWN · WITH ORIGINAL ART</small>`:''}<b class="num">${show(tot)}</b><small>${artTot?`Board alone from ${cash(base)} · `:''}${PAY.mode==='full'?'Pay in full':PAY.mode==='dep'?`Reserve for ${cash(PAY.DEP)} today`:`${PAY.plan.down}% down · ${PAY.plan.term} mo · ${PAY.plan.apr}% APR`}</small></div><button class="tzBuy" data-tzbuy="1">${S.cart.includes(id)?'In your bag · Update':PAY.mode==='dep'?'Reserve':'Add to bag'}</button>`;
   }
 
   /* ---- 3D ---- */
@@ -5275,7 +5284,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 10 · 2:20 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 10 · 4:45 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
