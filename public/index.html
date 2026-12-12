@@ -1753,7 +1753,7 @@ function artFillS(id,ar){const sb=sizedB(BY[id]);return +Math.max(1/.7,sb.len*(a
 function artBoardSVG(id,i){const a=BOT_ART[i],sv=S.cst[id],base=(typeof MODEL_DEF!=='undefined'&&MODEL_DEF[id])?modelDef(id):{};S.cst[id]=Object.assign(base||{},{art:{bottom:{src:'',lib:a.id,ar:a.ar,t:.5,u:0,s:artFillS(id,a.ar)}}});try{return boardSVG(custB(BY[id]),{cust:1,_d:1,bottom:true})}finally{if(sv)S.cst[id]=sv;else delete S.cst[id]}}
 function capOf(id,k){const c=S.cst[id]||{};if(PAT_KEYS[k]){const [ty,sd]=PAT_KEYS[k],Q=patOf(c,ty,sd);const L=sizedB(BY[id]).len;return Q?Math.max(1,+(L*1.05/Math.max(Q.h||24,Q.w||12)).toFixed(2)):4}if(k==='ad'||k==='ab'){const A=c.art&&c.art[lgSide(k)];return A?+(artFillS(id,A.ar)*1.3).toFixed(2):6}return 3}
 /* Plain · As shown · My design: one tap between a clear starting board, the showcase look, and the customer's own build */
-const PLAIN_CST={clear:true};
+const PLAIN_CST={clear:true,wing:'0'};try{Object.keys(S.cst||{}).forEach(k=>{if(JSON.stringify(S.cst[k])==='{"clear":true}')S.cst[k]={clear:true,wing:'0'}})}catch(e){}
 const _jc=x=>JSON.stringify(x||{}),_cl=x=>JSON.parse(JSON.stringify(x||{}));
 function ESCN_shown(id){return (S.shownCst&&S.shownCst[id])||{}}
 function ESCN_modeOf(id){const c=_jc(S.cst[id]);if(c===_jc(PLAIN_CST))return 'plain';if(c===_jc(ESCN_shown(id)))return 'shown';return 'mine'}
@@ -4631,7 +4631,7 @@ const STUDIO=(function(){
       ${sec('Bottom color','',swatches('b'))}
       ${fs?sec('Fins','',`<div class="tzCards">${finCards}</div>`):''}
       ${sec('Tail shape',c.tail&&!asymOn(c.asym)?plus(TAIL_FEE):'',chips(c.tail,TAILS,'data-tzt',v=>asymOn(c.asym)?0:TAIL_FEE))}
-      ${asymOn(c.asym)?'':sec('Wings',wingOn(c)?plus(WING_FEE[c.wing]):'',chips('wing:'+(c.wing||''),(b.o&&b.o.wing?WINGS.map(([v,l])=>['wing:'+v,v===''?`Model wing · ${b.o.wing.pos}″ up`:l]):[['wing:','No wing']].concat(WINGS.filter(w=>w[0]==='1'||w[0]==='2').map(([v,l])=>['wing:'+v,l]))),'data-tzo'))}
+      ${asymOn(c.asym)?'':sec('Wings',wingOn(c)?plus(WING_FEE[c.wing]):'',chips('wing:'+(b.o&&b.o.wing?(c.wing||''):(c.wing==='0'?'':c.wing||'')),(b.o&&b.o.wing?WINGS.map(([v,l])=>['wing:'+v,v===''?`Model wing · ${b.o.wing.pos}″ up`:l]):[['wing:','No wing']].concat(WINGS.filter(w=>w[0]==='1'||w[0]==='2').map(([v,l])=>['wing:'+v,l]))),'data-tzo'))}
       ${(c.tail==='swallow'||(!c.tail&&(TW_MAP[b.tail]==='swallow'||b.tail==='swallow')))&&!asymOn(c.asym)?sec('Swallow depth','Included',chips('sdep:'+(c.sdep||''),[['sdep:','Standard'],['sdep:1','1″ shallow'],['sdep:3','3″'],['sdep:6','6″ deep']],'data-tzo')):''}
       ${sec('Rails','Included',chips(c.rail,CAD.railOpts(b),'data-tzr'))}
       ${sec('Bottom contour','Included',chips(c.botc,[['',`Model · ${CAD.botLabel(b).replace(/ \(model\)$/,'')}`],...CAD.CONTOURS],'data-tzb'))}
@@ -5363,7 +5363,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 5:40 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 6:10 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
