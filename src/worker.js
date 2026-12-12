@@ -173,6 +173,9 @@ function canDoc(op, parts, me, existing, body) {
       return false;
     case 'gallery':
       return parts.length === 2 && op === 'get';
+    case 'showcase':
+      // the owner's saved look for each model: everyone can read, only the owner writes (owner passes above)
+      return parts.length === 2 && op === 'get';
     case 'likes':
       // one like per browser per piece: the id ends with the visitor's own id; only the owner sees totals
       if (parts.length !== 2 || !a.endsWith('__' + me.uid)) return false;
@@ -196,7 +199,7 @@ function canList(op, parts, me) {
   if (me.owner) return true;
   const [c, a, sub] = parts;
   if (op === 'list') {
-    if (parts.length === 1) return c === 'gallery' || c === 'ready' || c === 'claims';
+    if (parts.length === 1) return c === 'gallery' || c === 'ready' || c === 'claims' || c === 'showcase';
     if (parts.length === 3 && sub === 'list') return (c === 'orders' || c === 'rentals') && a === me.uid;
     return false;
   }

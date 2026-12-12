@@ -1760,9 +1760,14 @@ function ESCN_modeOf(id){const c=_jc(S.cst[id]);if(c===_jc(PLAIN_CST))return 'pl
 function ESCN_setMode(id,m){const cur=ESCN_modeOf(id);S.mineCst=S.mineCst||{};if(cur==='mine')S.mineCst[id]=_cl(S.cst[id]);
   S.cst[id]=m==='plain'?_cl(PLAIN_CST):m==='shown'?_cl(ESCN_shown(id)):_cl(S.mineCst[id]||ESCN_shown(id));
   try{island(m==='plain'?'Plain board · clear':m==='shown'?'As shown':'Your design')}catch(e){}}
+/* owner-saved showcase looks: one doc per model in 'showcase'; everyone loads them and they replace the model's default look */
+function showcaseApply(id,cst,at){if(!BY[id]||!cst)return false;const c=_cl(cst);delete c.lock;MODEL_DEF[id]=c;S.shownCst=S.shownCst||{};S.shownCst[id]=_cl(c);const dv=S.defv=(typeof S.defv==='object'&&S.defv)?S.defv:{};const v=+at||1;if((dv['sc_'+id]||0)<v){if(!S.mineCst||!S.mineCst[id])S.cst[id]=modelDef(id);dv['sc_'+id]=v;dv[id]=Math.max(dv[id]||0,MODEL_DEF_V[id]||0)}MODEL_DEF_V[id]=Math.max(MODEL_DEF_V[id]||0,dv[id]||0);return true}
+async function showcaseLoad(){if(!SDB)return;try{const q=await SDB.collection('showcase').get();let ch=0;q.docs.forEach(d=>{const v=d.data()||{};if(showcaseApply(d.id,v.cst,v.at))ch=1});if(ch){save();try{refresh()}catch(e){}try{if($('#sheetBody'))renderSheet()}catch(e){}}}catch(e){}}
+async function showcaseSave(id){if(!SDB||!window._isOwner){island('Sign in as the shop owner to save a showcase');return}const c=_cl(S.cst[id]||{});try{const a=c.art;if(a)Object.keys(a).forEach(k=>{if(a[k]&&a[k].src&&String(a[k].src).length>300000){island('Uploaded artwork is too big for the showcase · use library art');throw 0}})}catch(e){return}
+  const at=Date.now();try{await SDB.doc('showcase/'+id).set({cst:c,at,by:'owner'});S.mineCst=S.mineCst||{};delete S.mineCst[id];showcaseApply(id,c,at);S.cst[id]=_cl(c);save();try{refresh()}catch(e){}try{renderSheet()}catch(e){}island(BY[id].name+' saved as the showcase · shown on every page','live')}catch(e){island('Could not save the showcase · try again')}}
 function ESCN_modeBar(id){const m=ESCN_modeOf(id),hasMine=!!(S.mineCst&&S.mineCst[id]&&_jc(S.mineCst[id])!==_jc(PLAIN_CST)&&_jc(S.mineCst[id])!==_jc(ESCN_shown(id)));
   const btn=(k,l)=>`<button data-tzmode="${k}" aria-pressed="${m===k}" style="padding:8px 14px;border-radius:999px;border:0;font:600 14px -apple-system,system-ui,sans-serif;${m===k?'background:#f3ead8;color:#1b2e2a':'background:rgba(255,255,255,.08);color:#f3ead8'}">${l}</button>`;
-  return `<div role="group" aria-label="Board look" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 0 12px">${btn('plain','Plain')}${btn('shown','As shown')}${m==='mine'||hasMine?btn('mine','My design'):''}</div>`}
+  return `<div role="group" aria-label="Board look" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 0 12px">${btn('plain','Plain')}${btn('shown','As shown')}${m==='mine'||hasMine?btn('mine','My design'):''}</div>${window._isOwner&&m==='mine'?`<div style="display:flex;justify-content:center;margin:-4px 0 12px"><button data-tzshowcase="${id}" style="padding:9px 16px;border-radius:999px;border:1px solid #c9a24a;background:#c9a24a;color:#1b2e2a;font:700 14px -apple-system,system-ui,sans-serif">★ Save as model showcase</button></div>`:''}`}
 function artPick(id,i,force){const a=BOT_ART[i];if(!a||!artOk(a,id))return;const c=S.cst[id]||(S.cst[id]={});c.art=c.art||{};if(!force&&c.art.bottom&&c.art.bottom.lib===a.id){delete c.art.bottom;window._lgSel=null;save();tone('tap');renderSheet();return}c.art.bottom={src:'',ar:a.ar,t:.5,u:0,s:1,lib:a.id};if(window._gapPrint===a.id){c.art.bottom.ed='print';window._gapPrint=null;setTimeout(()=>island('Original sold · added as a signed print edition','live'),400)}artFit(id,'bottom','fill');const sb=$('#sheetBody');if(sb)sb.scrollTo({top:0,behavior:'smooth'});island(a.name+' by '+artistOf(a)+' · fills the bottom')}
 
 function gapTog(id,A){if(!A||!A.lib)return '';if(!(window.PRINTS_LIVE!==false)&&A.ed!=='print')return '';const a=BOT_ART.find(x=>x.id===A.lib);if(!a)return '';const pr=A.ed==='print',b=BY[id],base=b?priceAt(b):0;
@@ -1937,7 +1942,7 @@ const stIdx=k=>Math.max(0,ST_STEPS.findIndex(x=>x[0]===k));
 let SDB=null,SUSER=null,SUID=null,SADMIN=false;window._gal=[];window._shopOrders=[];
 const shopLive=()=>!!(SDB&&SUID);
 (async()=>{try{const c=window.claude;if(!c||!c.use)return;SUSER=await c.use('user');SDB=await c.use('db');if(!SDB)return;
-  SUID=SUSER?await SUSER.id():null;SADMIN=SUSER?!!(await SUSER.canEdit()):false;
+  SUID=SUSER?await SUSER.id():null;SADMIN=SUSER?!!(await SUSER.canEdit()):false;try{window._isOwner=SUSER?!!(await SUSER.isOwner()):false}catch(e){}showcaseLoad();
   if(SUID){SDB.collection('orders/'+SUID+'/list').onSnapshot(q=>{let ch=0;q.docs.forEach(d=>{const v=d.data()||{},o=(S.orders||[]).find(x=>x.no===d.id);if(o&&(o.status!==v.status||o.balancePaid!==v.balancePaid||JSON.stringify(o.photos||{})!==JSON.stringify(v.photos||{}))){o.status=v.status;o.statusAt=v.statusAt;o.hist=v.hist;o.photos=v.photos||{};o.balancePaid=v.balancePaid;ch=1}});if(ch){save();if(S.tab==='me')refresh();if(sheetKind==='doc')renderSheet()}},()=>{})}
   SDB.collection('gallery').orderBy('at','desc').limit(40).onSnapshot(q=>{window._gal=q.docs.map(d=>Object.assign({id:d.id},d.data()));if(S.tab==='shop'&&(S.sseg||'boards')==='boards')refresh()},()=>{});
   if(S.tab==='me')refresh()}catch(e){}})();
@@ -4693,6 +4698,7 @@ const STUDIO=(function(){
     if(d.tzpay){PAY.set(d.tzpay);render();return}
     if(d.tzjump){e.preventDefault();const s=el.querySelector('#tzOrder');s&&s.scrollIntoView({behavior:'smooth',block:'start'});return}
     if(d.tzmode){change(()=>ESCN_setMode(id,d.tzmode));return}
+    if(d.tzshowcase){t.disabled=true;t.textContent="Saving…";showcaseSave(d.tzshowcase).then(()=>{try{render();paint3d()}catch(e){}});return}
      if(d.tzall){showAll=!showAll;render();return}
     if(d.tzs!==undefined){change(()=>set.size(d.tzs));return}
     if(d.tzp){const i=d.tzp.indexOf(':');change(()=>set.paint(d.tzp.slice(0,i),d.tzp.slice(i+1)));return}
@@ -5357,7 +5363,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 4:15 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 5:30 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
