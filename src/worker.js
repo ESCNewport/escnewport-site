@@ -224,6 +224,7 @@ async function route(req, env, url, me) {
   if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
   if (url.pathname === '/api/advise' && m === 'POST') return advise(req, env, me);
   if (url.pathname === '/api/art' && m === 'POST') return aiArt(req, env, me);
+  if (url.pathname === '/api/art-mine' && m === 'GET') { const q = await env.DB.prepare("SELECT id, json_extract(data,'$.style') style FROM docs WHERE collection='aiart' AND created_by=? ORDER BY created_at DESC LIMIT 8").bind(me.uid).all(); return json({ docs: q.results || [] }); }
   if (url.pathname.startsWith('/api/art/') && m === 'GET') return aiArtImage(env, url);
   if (url.pathname === '/api/swell-preview' && m === 'GET') return json(await swellWeek(env));
   if (url.pathname === '/api/quote' && m === 'POST') return sendQuote(req, env, me);
