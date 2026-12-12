@@ -5379,7 +5379,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 12 · 9:55 AM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 12 · 10:50 AM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
@@ -6261,7 +6261,7 @@ ${look('BottomLook', 'bottom.jpg')}
       if (!w.querySelector('[data-own]') || !w.querySelector('[data-own]').checked) return say('Please confirm the photo is yours to use.');
       err.style.display = 'none'; btn.disabled = true; btn.textContent = 'Painting… about 20 seconds';
       try {
-        const r = await fetch('/api/art', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ img: photo, style, own: true }) });
+        const r = await fetch('/api/art', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ img: photo, small: await shrink(photo, 512, 'image/jpeg', 0.85).then(r => r.src).catch(() => ''), style, own: true }) });
         if (!r.ok) throw new Error(r.status === 429 ? 'That’s a lot of art for one day. Try again tomorrow.' : r.status === 503 ? 'Photo to art isn’t switched on yet. Upload your own artwork instead.' : 'Couldn’t make art from that photo. Try another photo or style.');
         const j = await r.json();
         const body = w.querySelector('[data-body]');

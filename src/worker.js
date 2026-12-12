@@ -765,7 +765,7 @@ async function aiArt(req, env, me) {
   if (typeof b.img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.img)) return json({ error: 'image' }, 400);
   const n = await env.DB.prepare("SELECT COUNT(*) c FROM audit WHERE actor=? AND action='ai-art' AND at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(me.uid).first();
   if (n && n.c >= 8) return json({ error: 'too_many' }, 429);
-  let out = '', used = '';
+  let out = '', used = ''; const errs = [];
   for (const [model, args] of ART_MODELS) {
     try {
       const r = await env.AI.run(model, args(prompt, b.img));
@@ -778,9 +778,24 @@ async function aiArt(req, env, me) {
         let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
         out = `data:${ct.split(';')[0]};base64,${btoa(bin)}`; used = model; break;
       }
-    } catch (e) { }
+    } catch (e) { errs.push(model.split('/').pop() + ':' + String(e && e.message || e).slice(0, 160)); }
   }
-  await audit(env, me.uid, 'ai-art', 'aiart', used || 'failed');
+  // Cloudflare-hosted fallback (billed on the Workers AI plan, no partner credits needed): FLUX.2 klein takes the photo as a multipart upload, max 512px
+  if (!out) {
+    const src = (typeof b.small === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(b.small)) ? b.small : b.img;
+    for (const model of ['@cf/black-forest-labs/flux-2-klein-9b', '@cf/black-forest-labs/flux-2-klein-4b']) {
+      try {
+        const m = /^data:([^;]+);base64,(.*)$/.exec(src); const raw = Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0));
+        const form = new FormData(); form.append('prompt', prompt); form.append('input_image_0', new Blob([raw], { type: m[1] }), 'photo.jpg'); form.append('width', '768'); form.append('height', '1152');
+        const fr = new Response(form);
+        const r = await env.AI.run(model, { multipart: { body: fr.body, contentType: fr.headers.get('content-type') } });
+        const im = (r && (r.image || (r.result && r.result.image))) || '';
+        if (im) { out = im.startsWith('data:') ? im : 'data:image/jpeg;base64,' + im; used = model; break; }
+        errs.push(model.split('/').pop() + ':no image');
+      } catch (e) { errs.push(model.split('/').pop() + ':' + String(e && e.message || e).slice(0, 160)); }
+    }
+  }
+  await audit(env, me.uid, 'ai-art', 'aiart', used || ('failed ' + errs.join(' || ')).slice(0, 900));
   if (!out) return json({ error: 'no_image' }, 502);
   const id = 'a' + Date.now().toString(36) + b64u(crypto.getRandomValues(new Uint8Array(6)));
   await env.DB.prepare('INSERT INTO docs (collection,id,data,created_by) VALUES (?,?,?,?)').bind('aiart', id, JSON.stringify({ img: out, style: b.style, model: used, at: Date.now() }), me.uid).run();
