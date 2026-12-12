@@ -1061,10 +1061,19 @@ function noseRound(r,b){if(!r||r.asym||r.anose||!r.at)return r;const cat=(b&&b.c
   const o=Object.assign({},r,{at,noseFlat:tgt});_olNose.set(r,o);return o}
 // Tail: no dips or hollows in the rail line running into the tail (keeps the last stretch of rail convex).
 const _olTail=new WeakMap();
-function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;const cw=b._cust&&b._cust.wing;if(cw==='1'||cw==='2'||(!cw&&b.o&&b.o.wing))return r; // wings are meant to step inif(_olTail.has(r))return _olTail.get(r);
+function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;const cw=b._cust&&b._cust.wing;if(cw==='1'||cw==='2'||(!cw&&b.o&&b.o.wing))return r; // wings are meant to step in
+  if(_olTail.has(r))return _olTail.get(r);
   const a0=r.at,L=b.len,X0=L-Math.min(16,L*.2),pts=[];for(let x=X0;x<=L+1e-9;x+=.1)pts.push([Math.min(x,L),a0(Math.min(x,L))]);
   const H=[];for(const p of pts){while(H.length>=2){const a=H[H.length-2],c=H[H.length-1];if((c[0]-a[0])*(p[1]-a[1])-(c[1]-a[1])*(p[0]-a[0])>=0)H.pop();else break}H.push(p)}
-  const at=x=>{if(x<=X0||x>L)return a0(x);for(let i=1;i<H.length;i++)if(x<=H[i][0]){const a=H[i-1],c=H[i];return c[0]===a[0]?c[1]:a[1]+(c[1]-a[1])*(x-a[0])/(c[0]-a[0])}return a0(x)};
+  const hat=x=>{for(let i=1;i<H.length;i++)if(x<=H[i][0]){const a=H[i-1],c=H[i];return c[0]===a[0]?c[1]:a[1]+(c[1]-a[1])*(x-a[0])/(c[0]-a[0])}return a0(x)};
+  // the hull leaves straight chords with corners where they meet the curve: blur them into one even curve (the tail tip corner is kept)
+  const n=pts.length,hv=pts.map(p=>hat(p[0])),lim=Math.max(0,Math.min(n-1,Math.round((L-.8-X0)/.1)));let sv=hv.slice();
+  for(let pass=0;pass<4;pass++){const t=sv.slice();for(let i=0;i<=lim;i++){let sum=0,cn=0;for(let j=i-12;j<=i+12;j++){const k=Math.max(0,Math.min(lim,j));sum+=t[k];cn++}sv[i]=sum/cn}}
+  const ss=u=>u<=0?0:u>=1?1:u*u*(3-2*u),fv=pts.map((p,i)=>{const x=p[0],w=ss((x-X0)/2.5)*(1-ss((x-(L-1.6))/.8));return hv[i]+w*(sv[Math.min(i,lim)]-hv[i])});
+  const H2=[];pts.forEach((p,i)=>{const q=[p[0],fv[i]];while(H2.length>=2){const a=H2[H2.length-2],c=H2[H2.length-1];if((c[0]-a[0])*(q[1]-a[1])-(c[1]-a[1])*(q[0]-a[0])>=0)H2.pop();else break}H2.push(q)});
+  const gv=pts.map(p=>{const x=p[0];for(let i=1;i<H2.length;i++)if(x<=H2[i][0]){const a=H2[i-1],c=H2[i];return c[0]===a[0]?c[1]:a[1]+(c[1]-a[1])*(x-a[0])/(c[0]-a[0])}return fv[fv.length-1]});
+  for(let pass=0;pass<3;pass++){const t=gv.slice();for(let i=1;i<n-4;i++){gv[i]=(t[i-1]+2*t[i]+t[i+1])/4}}
+  const at=x=>{if(x<=X0||x>L)return a0(x);const f=(x-X0)/.1,i=Math.min(n-2,Math.floor(f)),u=f-i;return gv[i]+(gv[i+1]-gv[i])*u};
   const o=Object.assign({},r,{at});_olTail.set(r,o);return o}
 function outline(b){return tailSmooth(noseRound(outline1(b),b),b)}
 function outline1(b){const r0=outline0(b),c=b._cust||{},tk=(r0.ctail||((c.tail||'')===''?b.tail:''))||'';
@@ -5363,7 +5372,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 6:10 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 6:25 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
