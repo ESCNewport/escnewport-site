@@ -1073,6 +1073,11 @@ function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;const cw=b._
   const H2=[];pts.forEach((p,i)=>{const q=[p[0],fv[i]];while(H2.length>=2){const a=H2[H2.length-2],c=H2[H2.length-1];if((c[0]-a[0])*(q[1]-a[1])-(c[1]-a[1])*(q[0]-a[0])>=0)H2.pop();else break}H2.push(q)});
   const gv=pts.map(p=>{const x=p[0];for(let i=1;i<H2.length;i++)if(x<=H2[i][0]){const a=H2[i-1],c=H2[i];return c[0]===a[0]?c[1]:a[1]+(c[1]-a[1])*(x-a[0])/(c[0]-a[0])}return fv[fv.length-1]});
   for(let pass=0;pass<3;pass++){const t=gv.slice();for(let i=1;i<n-4;i++){gv[i]=(t[i-1]+2*t[i]+t[i+1])/4}}
+  // even out the bend into the tail corner: blur the slope (not the width) so the curve tightens gradually instead of running straight into a small corner
+  {const e=Math.max(2,Math.min(n-1,Math.round((L-.3-X0)/.1)));const sl=[];for(let i=0;i<e;i++)sl.push((gv[i+1]-gv[i])/.1);
+   let bs=sl.slice();for(let pass=0;pass<3;pass++){const t=bs.slice();for(let i=0;i<e;i++){const R=Math.round(Math.min(14,Math.max(2,(e-i)*.6)));let sm=0,cn=0;for(let j=i-R;j<=i+R;j++){const k=Math.max(0,Math.min(e-1,j));sm+=t[k];cn++}bs[i]=sm/cn}}
+   const nv=[gv[0]];for(let i=0;i<e;i++)nv.push(nv[i]+bs[i]*.1);const err=gv[e]-nv[e];
+   for(let i=0;i<=e;i++){const u=i/e;gv[i]=nv[i]+err*u*u}}
   const at=x=>{if(x<=X0||x>L)return a0(x);const f=(x-X0)/.1,i=Math.min(n-2,Math.floor(f)),u=f-i;return gv[i]+(gv[i+1]-gv[i])*u};
   const o=Object.assign({},r,{at});_olTail.set(r,o);return o}
 function outline(b){return tailSmooth(noseRound(outline1(b),b),b)}
@@ -5372,7 +5377,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 11 · 6:25 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 11 · 6:35 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
