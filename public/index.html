@@ -6444,7 +6444,7 @@ ${look('BottomLook', 'bottom.jpg')}
 /* Team codes (family and friends). A team code typed into the bag's "Gift card or referral code" box sets the
    boards on its list to the shop's team price. The list lives on the server (TEAM in src/worker.js) and is only
    sent to someone who enters a valid code. The team price covers the board as built (shape, size, build, colors);
-   artwork, add-ons, shipping (or free local pickup) and sales tax are on top. Team orders are paid in full. */
+   artwork, add-ons, shipping (or free local pickup) and sales tax (tax.js) are on top. Team orders are paid in full. */
 (function () {
   if (typeof bagTotals !== 'function' || typeof bagRender !== 'function') return;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6486,7 +6486,7 @@ ${look('BottomLook', 'bottom.jpg')}
         const r = document.createElement('div'); r.className = 'row';
         r.innerHTML = `<div class="grow">${esc(tm.label)}<small>${esc(I.boards.map(b => b.name + ' ' + money(b.price)).join(' · '))} · code ${esc(tm.code)}</small></div><span class="val num" style="color:var(--good)">−${money(T.teamCut)}</span>`;
         const at = ship || tot; if (at) at.before(r);
-        if (tot) { const v = tot.querySelector('b.num'); if (v) v.textContent = money(T.total); const g = tot.querySelector('.grow'); if (g && !g.querySelector('small')) g.insertAdjacentHTML('beforeend', '<small>plus sales tax</small>'); }
+        if (tot) { const v = tot.querySelector('b.num'); if (v) v.textContent = money(T.total); }
       }
       // the code, shown as applied in the code box
       const box = bd.querySelector('.mxCodes .row');
@@ -6502,9 +6502,8 @@ ${look('BottomLook', 'bottom.jpg')}
         if (pb) {
           pb.querySelectorAll('[data-paym="mo"],[data-paym="dep"]').forEach(x => x.remove());
           const cmp = pb.querySelector('.tzCmp'); if (cmp) cmp.classList.remove('three');
-          const p = document.createElement('p'); p.className = 'tzFine'; p.textContent = `${tm.label.replace(/ price$/i, '')} orders are paid in full. Sales tax is added to your order.`; pb.appendChild(p);
+          const p = document.createElement('p'); p.className = 'tzFine'; p.textContent = `${tm.label.replace(/ price$/i, '')} orders are paid in full.`; pb.appendChild(p);
         }
-        const po = br.querySelector('#placeOrder'); if (po && !/tax/.test(po.textContent)) po.textContent += ' + tax';
       }
     } catch (e) {}
   };
@@ -6545,6 +6544,58 @@ ${look('BottomLook', 'bottom.jpg')}
     totLines = function (o) {
       const L = _tl.apply(this, arguments); if (!o || !o.team || !o.team.cut) return L;
       const i = L.findIndex(l => typeof l === 'string' && /^TOTAL/.test(l)), row = lr(`${o.team.code} team price`, '-' + m2(o.team.cut));
+      if (i >= 0) L.splice(i, 0, row); else L.push(row);
+      return L;
+    };
+  }
+})();
+</script>
+<script>
+/* Sales tax. The shop is in Newport Beach, California, and charges the Newport Beach rate on every order.
+   Taxed: boards, add-ons, artwork, apparel and goods, after member savings, team prices, quotes and referral credit.
+   Not taxed: shipping and freight, and gift cards (tax is charged when a gift card is spent, on what it buys).
+   Tax is rounded to the whole dollar, like every other price on the site. To change the rate, edit RATE and
+   RATE_LABEL below; each order saves its own tax amount, so the emails need no change. */
+(function () {
+  if (typeof bagTotals !== 'function' || typeof bagRender !== 'function') return;
+  const RATE = 0.0775, RATE_LABEL = '7.75%', PLACE = 'Newport Beach, CA';
+
+  const taxable = (keys, T) => {
+    let gifts = 0, ref = 0;
+    try { keys.forEach(k => { if (String(k).startsWith('gift-')) { const p = pOf(k); if (p) gifts += netOf(p); } }); } catch (e) {}
+    try { if (keys.some(k => BY[k])) (S.codes || []).forEach(c => { if (c && c.kind === 'ref') ref += +c.amt || 0; }); } catch (e) {}
+    return Math.max(0, (T.sub || 0) - gifts - (T.teamCut || 0) - ref);
+  };
+  const _bt = bagTotals;
+  bagTotals = function (keys) {
+    const T = _bt.apply(this, arguments);
+    if (!T || !Array.isArray(keys)) return T;
+    const tax = Math.round(taxable(keys, T) * RATE);
+    return tax > 0 ? Object.assign({}, T, { tax, taxRate: RATE, total: T.total + tax }) : T;
+  };
+
+  /* ---------- bag: a Sales tax row above the total ---------- */
+  const _bag = bagRender;
+  bagRender = function (hd, bd, br) {
+    _bag.apply(this, arguments);
+    try {
+      if (!S.cart || !S.cart.length) return;
+      const T = bagTotals(S.cart); if (!T.tax) return;
+      const tot = [...bd.querySelectorAll('.row')].find(r => { const g = r.querySelector('.grow'); return g && /^Total/.test(g.textContent.trim()); });
+      if (!tot) return;
+      const r = document.createElement('div'); r.className = 'row';
+      r.innerHTML = `<div class="grow">Sales tax<small>${PLACE} · ${RATE_LABEL} · not charged on shipping</small></div><span class="val num">${money(T.tax)}</span>`;
+      tot.before(r);
+      const v = tot.querySelector('b.num'); if (v) v.textContent = money(T.total);
+    } catch (e) {}
+  };
+
+  /* ---------- order documents ---------- */
+  if (typeof totLines === 'function') {
+    const _tl = totLines;
+    totLines = function (o) {
+      const L = _tl.apply(this, arguments); if (!o || !o.tax) return L;
+      const i = L.findIndex(l => typeof l === 'string' && /^TOTAL/.test(l)), row = lr(`Sales tax ${RATE_LABEL}`, m2(o.tax));
       if (i >= 0) L.splice(i, 0, row); else L.push(row);
       return L;
     };

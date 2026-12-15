@@ -1,7 +1,7 @@
 /* Team codes (family and friends). A team code typed into the bag's "Gift card or referral code" box sets the
    boards on its list to the shop's team price. The list lives on the server (TEAM in src/worker.js) and is only
    sent to someone who enters a valid code. The team price covers the board as built (shape, size, build, colors);
-   artwork, add-ons, shipping (or free local pickup) and sales tax are on top. Team orders are paid in full. */
+   artwork, add-ons, shipping (or free local pickup) and sales tax (tax.js) are on top. Team orders are paid in full. */
 (function () {
   if (typeof bagTotals !== 'function' || typeof bagRender !== 'function') return;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,7 +43,7 @@
         const r = document.createElement('div'); r.className = 'row';
         r.innerHTML = `<div class="grow">${esc(tm.label)}<small>${esc(I.boards.map(b => b.name + ' ' + money(b.price)).join(' · '))} · code ${esc(tm.code)}</small></div><span class="val num" style="color:var(--good)">−${money(T.teamCut)}</span>`;
         const at = ship || tot; if (at) at.before(r);
-        if (tot) { const v = tot.querySelector('b.num'); if (v) v.textContent = money(T.total); const g = tot.querySelector('.grow'); if (g && !g.querySelector('small')) g.insertAdjacentHTML('beforeend', '<small>plus sales tax</small>'); }
+        if (tot) { const v = tot.querySelector('b.num'); if (v) v.textContent = money(T.total); }
       }
       // the code, shown as applied in the code box
       const box = bd.querySelector('.mxCodes .row');
@@ -59,9 +59,8 @@
         if (pb) {
           pb.querySelectorAll('[data-paym="mo"],[data-paym="dep"]').forEach(x => x.remove());
           const cmp = pb.querySelector('.tzCmp'); if (cmp) cmp.classList.remove('three');
-          const p = document.createElement('p'); p.className = 'tzFine'; p.textContent = `${tm.label.replace(/ price$/i, '')} orders are paid in full. Sales tax is added to your order.`; pb.appendChild(p);
+          const p = document.createElement('p'); p.className = 'tzFine'; p.textContent = `${tm.label.replace(/ price$/i, '')} orders are paid in full.`; pb.appendChild(p);
         }
-        const po = br.querySelector('#placeOrder'); if (po && !/tax/.test(po.textContent)) po.textContent += ' + tax';
       }
     } catch (e) {}
   };
