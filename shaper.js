@@ -53,32 +53,51 @@
     return zip([[`${base}-outline.dxf`, dxf(m)], [`${base}-stations.csv`, csv(m, { name: label, no: sn.no })], [`${base}-README.txt`, readme]]);
   }
   window.ESCN_shaperZip = make;
-  // iPhone and iPad browsers other than Safari fail to save a file the page builds itself, so there the file is
-  // parked on the server for a few minutes and opened as an ordinary download link.
+  // iPhone and iPad: browsers other than Safari fail to save a file the page builds itself ("Download Failed"), so
+  // there the file goes to the phone's own share menu (Save to Files, AirDrop, Mail). If that menu can't open, a small
+  // bar offers it again on a fresh tap, next to a plain download link served by the shop's server.
   const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const anchor = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); };
   const viaLink = async (blob, name) => {
     const r = await fetch('/api/dl?name=' + encodeURIComponent(name), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream' }, body: blob });
     if (!r.ok) throw new Error('dl_' + r.status);
     location.href = (await r.json()).url;
   };
+  const canShare = f => { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } };
+  function offer(file, blob, name) {
+    const was = document.getElementById('shaperBar'); if (was) was.remove();
+    const bar = document.createElement('div'); bar.id = 'shaperBar'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'Shaper file ready');
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:14px;border-radius:18px;background:var(--island,#1a140e);color:var(--islandInk,#f6d9a4);box-shadow:0 14px 34px rgba(0,0,0,.55);font:600 15px/1.3 system-ui,sans-serif';
+    const btn = 'min-height:44px;padding:0 16px;border-radius:999px;font:600 15px system-ui,sans-serif;border:0;';
+    bar.innerHTML = `<span style="flex:1 1 100%">Shaper file ready · DXF + stations</span>${canShare(file) ? `<button data-shaperdo="share" style="${btn}background:var(--accent,#e6a465);color:var(--accentInk,#2b1407)">Save or send</button>` : ''}<button data-shaperdo="link" style="${btn}background:rgba(255,255,255,.14);color:inherit">Download</button><button data-shaperdo="x" aria-label="Close" style="${btn}margin-left:auto;background:transparent;color:inherit;font-size:22px">×</button>`;
+    bar.addEventListener('click', async e => {
+      const b = e.target.closest('[data-shaperdo]'); if (!b) return; e.stopPropagation(); const k = b.getAttribute('data-shaperdo');
+      if (k === 'x') { bar.remove(); return; }
+      if (k === 'share') { try { await navigator.share({ files: [file] }); bar.remove(); } catch (err) { if (!err || err.name !== 'AbortError') island('The share menu did not open here. Try Download.'); } return; }
+      try { await viaLink(blob, name); } catch (err) { anchor(blob, name); }
+    });
+    document.body.appendChild(bar);
+  }
   const save = async (blob, name) => {
-    if (IOS) { try { await viaLink(blob, name); return; } catch (e) {} }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+    if (!IOS) { anchor(blob, name); return 'saved'; }
+    const file = new File([blob], name, { type: 'application/zip' });
+    if (canShare(file)) { try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; } }
+    offer(file, blob, name); return 'offered';
   };
   document.addEventListener('click', async e => {
     const t = e.target.closest && e.target.closest('[data-shaperfile],[data-shaperdesign]'); if (!t) return;
     e.preventDefault(); e.stopPropagation();
-    try {
+    try { let how = '';
       if (t.hasAttribute('data-shaperfile')) {
         const [no, i] = t.getAttribute('data-shaperfile').split(':'), o = (window._shopOrders || []).find(x => x.no === no), it = o && (o.items || [])[+i];
         if (!it || !it.cfg) return island('This order has no design data');
-        const label = `SO-${no}-${it.name}`; await save(await make({ id: it.id, cfg: it.cfg, no }, label), label + '-shaper.zip');
+        const label = `SO-${no}-${it.name}`; how = await save(await make({ id: it.id, cfg: it.cfg, no }, label), label + '-shaper.zip');
       } else {
         const code = t.getAttribute('data-shaperdesign'), d = await designFromCode(code);
         if (!d || !BY[d.id]) return island('Could not open that design');
-        const label = `${BY[d.id].name}-${code}`; await save(await make({ id: d.id, cfg: { cst: d.cst, ord: d.ord } }, label), label + '-shaper.zip');
+        const label = `${BY[d.id].name}-${code}`; how = await save(await make({ id: d.id, cfg: { cst: d.cst, ord: d.ord } }, label), label + '-shaper.zip');
       }
-      island(IOS ? 'Shaper file downloading · DXF + stations' : 'Shaper file saved · DXF + stations', 'buy');
+      if (how === 'saved') island('Shaper file saved · DXF + stations', 'buy');
     } catch (err) { island('Could not make the shaper file'); }
   }, true);
 })();

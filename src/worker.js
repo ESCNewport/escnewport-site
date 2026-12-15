@@ -223,7 +223,7 @@ async function route(req, env, url, me) {
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
   if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
   if (url.pathname === '/api/dl' && m === 'POST') return dlPark(req, env, url, me);
-  if (url.pathname.startsWith('/api/dl/') && m === 'GET') return dlServe(env, url);
+  if (url.pathname.startsWith('/api/dl/') && (m === 'GET' || m === 'HEAD')) return dlServe(env, url);
   if (url.pathname === '/api/team' && m === 'GET') {
     const code = teamCode(url.searchParams.get('code')), t = TEAM[code];
     return t ? json({ code, label: t.label, prices: t.prices, full: !!t.full }) : json({ error: 'not_found' }, 404);
