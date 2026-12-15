@@ -4260,6 +4260,10 @@ body.tzOpen{overflow:hidden}
 .tzH h2,.tzOrderH{margin:0;font-size:21px;font-weight:600;letter-spacing:-.01em}
 .tzH span{font-size:13px;color:var(--label2)}
 .tzCards{display:grid;gap:10px}
+.tzDims{display:grid;gap:8px;padding:12px 14px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--sep)}
+.tzDim{display:flex;align-items:center;gap:10px}
+.tzDim button{flex:none;width:44px;height:44px;border-radius:50%;background:var(--fill);font-size:22px;font-weight:600;line-height:1}
+.tzDimV{flex:none;min-width:74px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
 .tzCard{display:flex;align-items:center;gap:12px;width:100%;padding:15px 16px;border-radius:10px;text-align:left;background:var(--bg);box-shadow:inset 0 0 0 1px var(--sep);transition:box-shadow .15s}
 .tzCard.on{box-shadow:inset 0 0 0 2px var(--accent)}
 .tzCL{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -4616,6 +4620,11 @@ const STUDIO=(function(){
   /* ---- changes, saved exactly where the designer keeps them ---- */
   const set={
     size(i){S.ord[id]={mode:'stock',i:+i}},
+    custom(){const o=ordOf(B());if(!o.custom)S.ord[id]={mode:'custom',L:o.L,W:o.W,T:o.T}},
+    dim(k,dir){const b=B(),o=S.ord[id];if(!o||o.mode!=='custom')return;
+      if(k==='L')o.L=Math.max(b.len-12,Math.min(b.len+12,o.L+dir));
+      if(k==='W')o.W=Math.max(b.w-1.5,Math.min(b.w+1.5,fr(o.W+dir/8,8)));
+      if(k==='T')o.T=Math.max(b.th-.5,Math.min(b.th+.5,fr(o.T+dir/16,16)))},
     paint(side,v){const c=C(),md=(typeof MODEL_DEF!=='undefined'&&MODEL_DEF[id])?modelDef(id):{};
       if(v==='model'){PAINT.forEach(k=>{delete c[k];if(md[k]!==undefined)c[k]=JSON.parse(JSON.stringify(md[k]))});return}
       if(!(c.clear==='solid'&&c._sp)){PAINT.forEach(k=>delete c[k]);c.clear='solid';c._sp=1}
@@ -4667,7 +4676,7 @@ const STUDIO=(function(){
         <div class="tzPay" role="tablist" aria-label="Show prices as"><button role="tab" aria-selected="${PAY.mode==='full'}" class="${PAY.mode==='full'?'on':''}" data-tzpay="full">Pay in full</button><button role="tab" aria-selected="${PAY.mode==='mo'}" class="${PAY.mode==='mo'?'on':''}" data-tzpay="mo">Monthly</button><button role="tab" aria-selected="${PAY.mode==='dep'}" class="${PAY.mode==='dep'?'on':''}" data-tzpay="dep">Reserve</button></div>
         ${PAY.mode==='mo'?`<p class="tzPayNote">Estimated with ${PAY.plan.down}% down, ${PAY.plan.term} months at ${PAY.plan.apr}% APR. <a href="#tzOrder" data-tzjump="1">Change</a></p>`:PAY.mode==='dep'?`<p class="tzPayNote">Reserve your build for ${cash(PAY.depOf(b))} today, fully refundable until shaping starts. The balance is due when it’s ready.</p>`:''}</div>
       ${typeof MORE!=='undefined'?MORE.studioTop(id):''}
-      ${sec('Size',o.custom?'Custom size':'',`<div class="tzCards">${sizeCards}</div>`)}
+      ${sec('Size',o.custom?'Custom numbers':'',`<div class="tzCards">${sizeCards}${card(o.custom,'data-tzcust="1"',`<span class="tzCL"><b>Custom numbers</b><small>${o.custom?`${dimsOf(o.L,o.W,o.T)} · ${(+o.V).toFixed(1)} L`:'Your own length, width and thickness'}</small></span><span class="tzCR">${show(at(()=>set.custom(),()=>boardTotal(B())))}</span>`)}${o.custom?`<div class="tzDims">${[['L','Length',ft(o.L),'1″'],['W','Width',frac(o.W)+'″','⅛″'],['T','Thickness',frac(o.T)+'″','1⁄16″']].map(([k,l,v,st])=>`<div class="tzDim"><span class="tzCL"><b>${l}</b><small>${st} steps</small></span><button data-tzdim="${k}:-1" aria-label="Decrease ${l.toLowerCase()}">−</button><b class="num tzDimV">${v}</b><button data-tzdim="${k}:1" aria-label="Increase ${l.toLowerCase()}">+</button></div>`).join('')}<p class="tzFine" style="margin:0">Shaped to your numbers · ${(+o.V).toFixed(1)} L · custom dimensions ${plus(CUSTOM_FEE)}</p></div>`:''}</div>`)}
       ${sec('Deck color','',swatches('d'))}
       ${sec('Bottom color','',swatches('b'))}
       ${fs?sec('Fins','',`<div class="tzCards">${finCards}</div>`):''}
@@ -4742,6 +4751,8 @@ const STUDIO=(function(){
     if(d.tzshowcase){t.disabled=true;t.textContent="Saving…";showcaseSave(d.tzshowcase).then(()=>{try{render();paint3d()}catch(e){}});return}
      if(d.tzall){showAll=!showAll;render();return}
     if(d.tzs!==undefined){change(()=>set.size(d.tzs));return}
+    if(d.tzcust){change(()=>set.custom());return}
+    if(d.tzdim){const [k,dir]=d.tzdim.split(':');change(()=>set.dim(k,+dir));return}
     if(d.tzp){const i=d.tzp.indexOf(':');change(()=>set.paint(d.tzp.slice(0,i),d.tzp.slice(i+1)));return}
     if(d.tzo){const [k,v]=d.tzo.split(':');change(()=>set.opt(k,v));return}
     if(d.tzt!==undefined){change(()=>set.opt('tail',d.tzt));return}
