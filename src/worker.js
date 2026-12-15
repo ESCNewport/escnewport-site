@@ -222,6 +222,10 @@ async function route(req, env, url, me) {
   const m = req.method;
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
   if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
+  if (url.pathname === '/api/team' && m === 'GET') {
+    const code = teamCode(url.searchParams.get('code')), t = TEAM[code];
+    return t ? json({ code, label: t.label, prices: t.prices, full: !!t.full }) : json({ error: 'not_found' }, 404);
+  }
   if (url.pathname === '/api/advise' && m === 'POST') return advise(req, env, me);
   if (url.pathname === '/api/art' && m === 'POST') return aiArt(req, env, me);
   if (url.pathname === '/api/art-mine' && m === 'GET') { const q = await env.DB.prepare("SELECT id, json_extract(data,'$.style') style FROM docs WHERE collection='aiart' AND created_by=? ORDER BY created_at DESC LIMIT 8").bind(me.uid).all(); return json({ docs: q.results || [] }); }
@@ -419,6 +423,24 @@ async function notifyEmails(env, me, d, docId) {
 /* ---------------- "Send to ESCN": a customer sends a saved board design with notes ---------------- */
 const okEmail = v => typeof v === 'string' && v.length < 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+// Team codes for family and friends. To add, reprice or retire a code, edit this list and deploy.
+//   prices: board id -> the team price for that board as built (shape, size, colors); artwork, add-ons, shipping and tax are extra.
+//           A board that isn't listed stays at its regular price.
+//   full:   team orders are paid in full (no deposit or monthly plan).
+// In the bag, the code box sends the code to /api/team and gets this entry back, so prices only reach someone who has the code.
+// On a design request ("Send to ESCN"), a code typed in the notes flags the request for the owner, who sets the price on the quote.
+const TEAM = {
+  FACTORYFAM: { label: 'Factory team price', prices: { lutea: 425 }, full: true },
+};
+const PROMOS = Object.fromEntries(Object.entries(TEAM).map(([k, v]) => [k, v.label]));
+const teamCode = v => str(v, 40).toUpperCase().replace(/[^A-Z0-9]/g, '');
+// The code can come from the form's promo field, or be typed anywhere in the notes.
+function promoOf(b) {
+  const typed = teamCode(b.promo);
+  if (PROMOS[typed]) return typed;
+  const words = str(b.note, 3000).toUpperCase().split(/[^A-Z0-9]+/);
+  return Object.keys(PROMOS).find(k => words.includes(k)) || '';
+}
 async function designRequest(req, env, me) {
   const text = await req.text();
   if (text.length > MAX_DOC) return json({ error: 'too_large' }, 413);
@@ -430,12 +452,14 @@ async function designRequest(req, env, me) {
   const id = 'r' + Date.now().toString(36) + b64u(crypto.getRandomValues(new Uint8Array(9)));
   const code = typeof b.code === 'string' && /^D[A-Z0-9]{4,10}$/.test(b.code) ? b.code : '';
   const d = { name: str(b.name, 80), email: b.email, note: str(b.note, 3000), design: str(b.design, 100) || 'My design', model: str(b.model, 60), spec: str(b.spec, 5000), code, img: !!img, at: Date.now() };
+  const promo = promoOf(b);
+  if (promo) d.promo = promo;
   await env.DB.prepare('INSERT INTO docs (collection,id,data,created_by) VALUES (?,?,?,?)').bind('requests', id, JSON.stringify(d), me.uid).run();
   if (img) await env.DB.prepare('INSERT INTO docs (collection,id,data,created_by) VALUES (?,?,?,?)').bind('requestimg', id, JSON.stringify({ img }), me.uid).run();
   await audit(env, me.uid, 'design-request', 'requests', id);
   const job = designEmails(env, id, d).catch(e => audit(env, 'system', 'email-error', 'requests', String(e && e.message || e).slice(0, 200)));
   if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job;
-  return json({ ok: true, id });
+  return json({ ok: true, id, promo });
 }
 async function designImage(env, url) {
   const m = /^\/d\/([A-Za-z0-9_\-]{8,60})\.(jpg|png)$/.exec(url.pathname);
@@ -451,17 +475,20 @@ async function designEmails(env, id, d) {
   const note = d.note ? `<p style="white-space:pre-wrap;background:#e9f4f0;border-radius:12px;padding:12px 14px">${escH(d.note)}</p>` : '<p style="color:#7e7869">No notes added.</p>';
   const open = d.code ? `<p><a href="https://escnewport.com/?d=${d.code}#d=${d.code}" style="color:#ae8942;font-weight:700">Open this design on escnewport.com</a></p>` : '';
   const who = d.name ? `${escH(d.name)} (${escH(d.email)})` : escH(d.email);
+  const deal = d.promo && PROMOS[d.promo] ? PROMOS[d.promo] : '';
+  const flag = deal ? `<p style="background:#ae8942;color:#fff;border-radius:12px;padding:12px 14px;font-weight:700">${escH(deal)} · code ${escH(d.promo)}<br><span style="font-weight:400;font-size:14px">Quote this one at your cost price.</span></p>` : '';
+  const got = deal ? `<p>Your code <b>${escH(d.promo)}</b> is on this request. We'll apply it to your quote.</p>` : '';
   await sendMail(env, {
     to: SHOP.email, replyTo: d.email,
-    subject: `Design request: ${d.design}${d.model ? ' (' + d.model + ')' : ''} from ${d.name || d.email}`,
-    html: shell('New design request', `<p><b>${who}</b> sent a design: <b>${escH(d.design)}</b>${d.model ? ' · ' + escH(d.model) : ''}.</p>${pic}<p style="margin-bottom:4px"><b>Their notes</b></p>${note}${open}${d.spec ? `<p style="margin-bottom:4px"><b>Specs</b></p><pre style="white-space:pre-wrap;font:13px/1.45 Menlo,monospace;background:#e9f4f0;border-radius:12px;padding:12px 14px">${escH(d.spec)}</pre>` : ''}<p>Reply to this email to answer them directly. <a href="https://escnewport.com/#designs" style="color:#ae8942">All design requests</a></p>`),
-    text: `${d.name || ''} ${d.email} sent a design: ${d.design} ${d.model}\n\nNotes:\n${d.note || '(none)'}\n\n${d.code ? 'Open: https://escnewport.com/?d=' + d.code + '#d=' + d.code + '\n\n' : ''}Specs:\n${d.spec}`,
+    subject: `${deal ? '[' + d.promo + '] ' : ''}Design request: ${d.design}${d.model ? ' (' + d.model + ')' : ''} from ${d.name || d.email}`,
+    html: shell('New design request', `<p><b>${who}</b> sent a design: <b>${escH(d.design)}</b>${d.model ? ' · ' + escH(d.model) : ''}.</p>${flag}${pic}<p style="margin-bottom:4px"><b>Their notes</b></p>${note}${open}${d.spec ? `<p style="margin-bottom:4px"><b>Specs</b></p><pre style="white-space:pre-wrap;font:13px/1.45 Menlo,monospace;background:#e9f4f0;border-radius:12px;padding:12px 14px">${escH(d.spec)}</pre>` : ''}<p>Reply to this email to answer them directly. <a href="https://escnewport.com/#designs" style="color:#ae8942">All design requests</a></p>`),
+    text: `${d.name || ''} ${d.email} sent a design: ${d.design} ${d.model}\n\n${deal ? deal.toUpperCase() + ' (code ' + d.promo + '): quote this one at your cost price.\n\n' : ''}Notes:\n${d.note || '(none)'}\n\n${d.code ? 'Open: https://escnewport.com/?d=' + d.code + '#d=' + d.code + '\n\n' : ''}Specs:\n${d.spec}`,
   });
   await sendMail(env, {
     to: d.email,
     subject: `We got your design: ${d.design}`,
-    html: shell('We got your design', `<p>Thanks${d.name ? ', ' + escH(d.name.split(' ')[0].replace(/\.+$/, '')) : ''}. Your <b>${escH(d.design)}</b> is with the ESCN shop in Newport Beach.</p>${pic}${d.note ? `<p style="margin-bottom:4px"><b>Your notes</b></p>${note}` : ''}<p>We'll look it over and reply to this email with any questions and a quote. Nothing is charged until you decide to order.</p>`),
-    text: `Thanks. Your ${d.design} is with the ESCN shop in Newport Beach.\n\n${d.note ? 'Your notes:\n' + d.note + '\n\n' : ''}We'll reply to this email with any questions and a quote. Nothing is charged until you decide to order.\n\nESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
+    html: shell('We got your design', `<p>Thanks${d.name ? ', ' + escH(d.name.split(' ')[0].replace(/\.+$/, '')) : ''}. Your <b>${escH(d.design)}</b> is with the ESCN shop in Newport Beach.</p>${pic}${d.note ? `<p style="margin-bottom:4px"><b>Your notes</b></p>${note}` : ''}${got}<p>We'll look it over and reply to this email with any questions and a quote. Nothing is charged until you decide to order.</p>`),
+    text: `Thanks. Your ${d.design} is with the ESCN shop in Newport Beach.\n\n${d.note ? 'Your notes:\n' + d.note + '\n\n' : ''}${deal ? 'Your code ' + d.promo + " is on this request. We'll apply it to your quote.\n\n" : ''}We'll reply to this email with any questions and a quote. Nothing is charged until you decide to order.\n\nESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
   });
   await audit(env, 'system', 'email-sent', 'requests', id);
 }
@@ -487,6 +514,9 @@ async function quoteButtons(env, id, d) {
   const t = await sig(env, 'quote:' + id), total = d.quote.price + shipOfQ(d), mo = monthly(total);
   const link = p => `https://escnewport.com/?q=${id}&t=${t}&pay=${p}`;
   const b = (href, label, sub, main) => `<tr><td style="padding:0 0 10px"><a href="${href}" style="display:block;text-align:center;padding:14px 16px;border-radius:999px;text-decoration:none;font-weight:700;font-size:17px;${main ? 'background:#ae8942;color:#fff' : 'background:#fff;color:#50493a;border:1px solid #c3d4cf'}">${label}<br><span style="font-weight:400;font-size:13px;${main ? 'color:#fff' : 'color:#7e7869'}">${sub}</span></a></td></tr>`;
+  // promo (team) deals are paid in full: no deposit or monthly button
+  if (d.promo) return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 6px">
+    ${b(link('full'), `Pay in full · ${usd(total)}`, 'Board and shipping', true)}</table>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 6px">
     ${b(link('dep'), `Reserve · ${usd(depFor(d.quote.price))} today`, `Balance ${usd(total - depFor(d.quote.price))} when your board is ready`, true)}
     ${b(link('full'), `Pay in full · ${usd(total)}`, 'Board and shipping', false)}
@@ -496,7 +526,7 @@ async function quoteEmail(env, id, d, reminder) {
   const pic = d.img ? `<p style="margin:14px 0"><img src="https://escnewport.com/d/${id}.jpg" alt="${escH(d.design)}" width="460" style="width:100%;max-width:460px;height:auto;border-radius:12px;display:block"></p>` : '';
   const first = d.name ? escH(d.name.split(' ')[0].replace(/\.+$/, '')) : '';
   const head = reminder
-    ? `<p>Hi${first ? ' ' + first : ''}, your <b>${escH(d.design)}</b> is still waiting for you. Reserve it for ${usd(depFor(d.quote.price))} to hold your place in the shaping queue, or reply with any questions.</p>`
+    ? `<p>Hi${first ? ' ' + first : ''}, your <b>${escH(d.design)}</b> is still waiting for you. ${d.promo ? 'Pay in full' : 'Reserve it for ' + usd(depFor(d.quote.price))} to hold your place in the shaping queue, or reply with any questions.</p>`
     : `<p>Hi${first ? ' ' + first : ''}, thanks for sending your <b>${escH(d.design)}</b>. Here's your price.</p>`;
   const note = d.quote.note ? `<p style="white-space:pre-wrap;background:#e9f4f0;border-radius:12px;padding:12px 14px">${escH(d.quote.note)}</p>` : '';
   const price = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0;font-size:16px"><tr><td>Your board${d.model ? ' · ' + escH(d.model) : ''}</td><td align="right"><b>${usd(d.quote.price)}</b></td></tr><tr><td style="color:#7e7869">Shipping &amp; freight <small>(free if you pick up at the shop)</small></td><td align="right" style="color:#7e7869">${usd(shipOfQ(d))}</td></tr><tr><td style="padding-top:6px;border-top:1px solid #c3d4cf"><b>Total</b></td><td align="right" style="padding-top:6px;border-top:1px solid #c3d4cf"><b>${usd(d.quote.price + shipOfQ(d))}</b></td></tr></table>`;
@@ -504,8 +534,8 @@ async function quoteEmail(env, id, d, reminder) {
   await sendMail(env, {
     to: d.email,
     subject: reminder ? `Your ${d.design} is still waiting` : `Your ESCN quote: ${d.design} · ${usd(d.quote.price)}`,
-    html: shell(reminder ? 'Still thinking it over?' : 'Your quote', `${head}${pic}${note}${price}${await quoteButtons(env, id, d)}<p style="color:#7e7869;font-size:14px">Each button opens your exact design in the bag with that payment option ready. Custom boards take 4–8 weeks. The deposit is fully refundable until shaping starts. Questions? Just reply to this email.</p>${stop}`),
-    text: `${reminder ? 'Your ' + d.design + ' is still waiting.' : 'Your ESCN quote for ' + d.design + '.'}\n\nBoard: ${usd(d.quote.price)}\nShipping: ${usd(shipOfQ(d))}\nTotal: ${usd(d.quote.price + shipOfQ(d))}\n${d.quote.note ? '\n' + d.quote.note + '\n' : ''}\nReserve for ${usd(depFor(d.quote.price))}: https://escnewport.com/?q=${id}&t=${await sig(env, 'quote:' + id)}&pay=dep\n\nQuestions? Reply to this email.\n\nESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
+    html: shell(reminder ? 'Still thinking it over?' : 'Your quote', `${head}${pic}${note}${price}${await quoteButtons(env, id, d)}<p style="color:#7e7869;font-size:14px">${d.promo ? 'The button opens your exact design in the bag, ready to pay in full. ' + escH(PROMOS[d.promo] || 'Team pricing') + ' orders are paid in full. Custom boards take 4–8 weeks.' : 'Each button opens your exact design in the bag with that payment option ready. Custom boards take 4–8 weeks. The deposit is fully refundable until shaping starts.'} Questions? Just reply to this email.</p>${stop}`),
+    text: `${reminder ? 'Your ' + d.design + ' is still waiting.' : 'Your ESCN quote for ' + d.design + '.'}\n\nBoard: ${usd(d.quote.price)}\nShipping: ${usd(shipOfQ(d))}\nTotal: ${usd(d.quote.price + shipOfQ(d))}\n${d.quote.note ? '\n' + d.quote.note + '\n' : ''}\n${d.promo ? 'Pay in full' : 'Reserve for ' + usd(depFor(d.quote.price))}: https://escnewport.com/?q=${id}&t=${await sig(env, 'quote:' + id)}&pay=${d.promo ? 'full' : 'dep'}\n\nQuestions? Reply to this email.\n\nESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663 · escnewport.com`,
   });
 }
 async function sendQuote(req, env, me) {
@@ -593,15 +623,16 @@ const STEP = { received: 'Order received', shaping: 'Shaping', glassing: 'Glassi
 const payLabel = p => !p ? '' : p.mode === 'deposit' ? `Reserved · ${usd(p.today || 250)} today · balance ${usd(p.balance || 0)} when ready` : p.mode === 'monthly' ? `Monthly plan (estimate) · ${usd(p.downAmt || 0)} down` : p.mode === 'stablecoin' ? 'Pay in USDC' : 'Pay in full';
 const itemsHTML = o => `<ul style="padding-left:18px">${(o.items || []).map(it => `<li>${escH(it.name || '')}${it.kind === 'board' && it.L ? ` · ${escH(String(it.type || ''))}` : ''}${it.variant ? ' · ' + escH(it.variant) : ''}</li>`).join('')}</ul>`;
 const firstName = o => { const n = (o.cu && o.cu.name || '').split(' ')[0].replace(/\.+$/, ''); return n ? ' ' + escH(n) : ''; };
+const teamLine = o => o.team && o.team.code ? `${escH(o.team.label || 'Team price')} · code ${escH(o.team.code)}${o.team.cut ? ' · −' + usd(o.team.cut) : ''} · plus sales tax` : '';
 async function orderEmails(env, o) {
-  const cu = o.cu || {}, total = usd(o.total || 0), pay = payLabel(o.pay);
+  const cu = o.cu || {}, total = usd(o.total || 0), pay = payLabel(o.pay), team = teamLine(o);
   await sendMail(env, { to: SHOP.email, replyTo: okEmail(cu.email) ? cu.email : SHOP.email,
     subject: `New order SO-${o.no} · ${total}${o.pay && o.pay.mode === 'deposit' ? ' (reserved)' : ''}`,
-    html: shell(`New order SO-${escH(o.no)}`, `<p><b>${escH(cu.name || 'Customer')}</b>${cu.email ? ' · ' + escH(cu.email) : ''}${cu.phone ? ' · ' + escH(cu.phone) : ''}</p>${itemsHTML(o)}<p>Total <b>${total}</b>${pay ? '<br>' + escH(pay) : ''}${o.pickup ? '<br><b>Pick up at the shop</b> (no shipping)' : ''}</p>${cu.addr ? `<p style="white-space:pre-wrap;color:#7e7869">${escH(cu.addr)}</p>` : ''}<p><a href="https://escnewport.com/#orders" style="color:#ae8942;font-weight:700">Open Shop orders</a></p>`),
+    html: shell(`New order SO-${escH(o.no)}`, `<p><b>${escH(cu.name || 'Customer')}</b>${cu.email ? ' · ' + escH(cu.email) : ''}${cu.phone ? ' · ' + escH(cu.phone) : ''}</p>${itemsHTML(o)}<p>Total <b>${total}</b>${pay ? '<br>' + escH(pay) : ''}${team ? '<br><b>' + team + '</b>' : ''}${o.pickup ? '<br><b>Pick up at the shop</b> (no shipping)' : ''}</p>${cu.addr ? `<p style="white-space:pre-wrap;color:#7e7869">${escH(cu.addr)}</p>` : ''}<p><a href="https://escnewport.com/#orders" style="color:#ae8942;font-weight:700">Open Shop orders</a></p>`),
     text: `New order SO-${o.no} · ${total}\n${cu.name || ''} ${cu.email || ''} ${cu.phone || ''}\n${(o.items || []).map(i => '- ' + i.name).join('\n')}\n${pay}` });
   if (okEmail(cu.email)) await sendMail(env, { to: cu.email,
     subject: `Your ESCN order SO-${o.no}`,
-    html: shell('Thanks for your order', `<p>Hi${firstName(o)}, we've got your order <b>SO-${escH(o.no)}</b>.</p>${itemsHTML(o)}<p>Total <b>${total}</b>${pay ? '<br>' + escH(pay) : ''}</p><p>Custom boards take 4–8 weeks. We'll email you as your board moves through shaping, glassing and finishing, and you can follow it anytime in <b>You › Orders</b> on escnewport.com.</p><p>Questions? Just reply to this email.</p>`),
+    html: shell('Thanks for your order', `<p>Hi${firstName(o)}, we've got your order <b>SO-${escH(o.no)}</b>.</p>${itemsHTML(o)}<p>Total <b>${total}</b>${pay ? '<br>' + escH(pay) : ''}${team ? '<br>' + team : ''}</p><p>Custom boards take 4–8 weeks. We'll email you as your board moves through shaping, glassing and finishing, and you can follow it anytime in <b>You › Orders</b> on escnewport.com.</p><p>Questions? Just reply to this email.</p>`),
     text: `We've got your order SO-${o.no}. Total ${total}. ${pay}\nWe'll email you at each build step. Questions? Reply to this email.` });
   await audit(env, 'system', 'email-sent', 'orders', o.no);
 }
