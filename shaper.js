@@ -53,7 +53,18 @@
     return zip([[`${base}-outline.dxf`, dxf(m)], [`${base}-stations.csv`, csv(m, { name: label, no: sn.no })], [`${base}-README.txt`, readme]]);
   }
   window.ESCN_shaperZip = make;
-  const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); };
+  // iPhone and iPad browsers other than Safari fail to save a file the page builds itself, so there the file is
+  // parked on the server for a few minutes and opened as an ordinary download link.
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const viaLink = async (blob, name) => {
+    const r = await fetch('/api/dl?name=' + encodeURIComponent(name), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream' }, body: blob });
+    if (!r.ok) throw new Error('dl_' + r.status);
+    location.href = (await r.json()).url;
+  };
+  const save = async (blob, name) => {
+    if (IOS) { try { await viaLink(blob, name); return; } catch (e) {} }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+  };
   document.addEventListener('click', async e => {
     const t = e.target.closest && e.target.closest('[data-shaperfile],[data-shaperdesign]'); if (!t) return;
     e.preventDefault(); e.stopPropagation();
@@ -61,13 +72,13 @@
       if (t.hasAttribute('data-shaperfile')) {
         const [no, i] = t.getAttribute('data-shaperfile').split(':'), o = (window._shopOrders || []).find(x => x.no === no), it = o && (o.items || [])[+i];
         if (!it || !it.cfg) return island('This order has no design data');
-        const label = `SO-${no}-${it.name}`; save(await make({ id: it.id, cfg: it.cfg, no }, label), label + '-shaper.zip');
+        const label = `SO-${no}-${it.name}`; await save(await make({ id: it.id, cfg: it.cfg, no }, label), label + '-shaper.zip');
       } else {
         const code = t.getAttribute('data-shaperdesign'), d = await designFromCode(code);
         if (!d || !BY[d.id]) return island('Could not open that design');
-        const label = `${BY[d.id].name}-${code}`; save(await make({ id: d.id, cfg: { cst: d.cst, ord: d.ord } }, label), label + '-shaper.zip');
+        const label = `${BY[d.id].name}-${code}`; await save(await make({ id: d.id, cfg: { cst: d.cst, ord: d.ord } }, label), label + '-shaper.zip');
       }
-      island('Shaper file saved · DXF + stations', 'buy');
+      island(IOS ? 'Shaper file downloading · DXF + stations' : 'Shaper file saved · DXF + stations', 'buy');
     } catch (err) { island('Could not make the shaper file'); }
   }, true);
 })();

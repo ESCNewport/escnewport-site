@@ -222,6 +222,8 @@ async function route(req, env, url, me) {
   const m = req.method;
   if (url.pathname === '/api/me') return json({ uid: me.uid, owner: me.owner });
   if (url.pathname === '/api/design-request' && m === 'POST') return designRequest(req, env, me);
+  if (url.pathname === '/api/dl' && m === 'POST') return dlPark(req, env, url, me);
+  if (url.pathname.startsWith('/api/dl/') && m === 'GET') return dlServe(env, url);
   if (url.pathname === '/api/team' && m === 'GET') {
     const code = teamCode(url.searchParams.get('code')), t = TEAM[code];
     return t ? json({ code, label: t.label, prices: t.prices, full: !!t.full }) : json({ error: 'not_found' }, 404);
@@ -460,6 +462,28 @@ async function designRequest(req, env, me) {
   const job = designEmails(env, id, d).catch(e => audit(env, 'system', 'email-error', 'requests', String(e && e.message || e).slice(0, 200)));
   if (env.__ctx && env.__ctx.waitUntil) env.__ctx.waitUntil(job); else await job;
   return json({ ok: true, id, promo });
+}
+/* ---------------- download links ----------------
+   iPhone and iPad browsers other than Safari fail to save a file the page builds itself ("Download Failed").
+   The owner's page parks such a file here for ten minutes and opens it as an ordinary download link. */
+const DL_MAX = 1400000, DL_MS = 10 * 60 * 1000;
+async function dlPark(req, env, url, me) {
+  if (!me.owner) return json({ error: 'not_granted' }, 403);
+  const name = (url.searchParams.get('name') || 'file').replace(/[^A-Za-z0-9._ -]+/g, '-').slice(0, 120) || 'file';
+  const u = new Uint8Array(await req.arrayBuffer());
+  if (!u.length || u.length > DL_MAX) return json({ error: 'bad_size' }, 400);
+  let bin = ''; for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode(...u.subarray(i, i + 8192));
+  const id = b64u(crypto.getRandomValues(new Uint8Array(18)));
+  await env.DB.prepare("DELETE FROM docs WHERE collection='dl' AND json_extract(data,'$.exp') < ?").bind(Date.now()).run();
+  await env.DB.prepare("INSERT INTO docs (collection,id,data,created_by) VALUES ('dl',?,?,?)").bind(id, JSON.stringify({ name, exp: Date.now() + DL_MS, b64: btoa(bin) }), me.uid).run();
+  return json({ url: '/api/dl/' + id });
+}
+async function dlServe(env, url) {
+  const m = /^\/api\/dl\/([A-Za-z0-9_-]{20,40})$/.exec(url.pathname);
+  const row = m && await env.DB.prepare("SELECT data FROM docs WHERE collection='dl' AND id=?").bind(m[1]).first();
+  const d = row && JSON.parse(row.data);
+  if (!d || d.exp < Date.now()) return new Response('This download link has expired. Go back and tap the button again.', { status: 404 });
+  return new Response(Uint8Array.from(atob(d.b64), c => c.charCodeAt(0)), { headers: { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${d.name}"`, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 }
 async function designImage(env, url) {
   const m = /^\/d\/([A-Za-z0-9_\-]{8,60})\.(jpg|png)$/.exec(url.pathname);
