@@ -1111,12 +1111,13 @@ function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;const cw=b._
    `to` inches back are left exactly as they were. Inches are for the 6'6" master and scale with the board's length
    (the straight run itself stays `s` inches). `n` sets how much of the bend sits close to the tip: higher is a fuller nose.
    `r` rounds the two corners where the flat tip meets the straight rails (a true radius, in inches), so the tip blends into the
-   rails with no hard corner or nub; the flat across the tip keeps its width. */
-const NOSE_STRAIGHT={strangler:{s:1,to:22,n:8,keep:12,r:.5}};
+   rails with no hard corner or nub; the flat across the tip keeps its width. `flat` overrides that width: with `flat:0` the
+   two corner radii meet on the stringer and the tip is one round arc of radius `r`, with no flat face at all. */
+const NOSE_STRAIGHT={strangler:{s:1,to:22,n:8,keep:12,r:1,flat:0}};
 const _olNS=new WeakMap();
 function noseStraight(r,b){const P=NOSE_STRAIGHT[b&&b.id];if(!P||!r||r.asym||r.anose||!r.at)return r;if(_olNS.has(r))return _olNS.get(r);
   let o=r;try{const a0=r.at,f=b.len/78,dx=.01,N=Math.round(P.to*f/dx),iS=Math.round(P.s/dx),iK=Math.round(P.keep*f/dx),xe=N*dx,xs=iS*dx,xk=iK*dx,D=xe-xs;
-    const k2=x=>a0(x+1)-2*a0(x)+a0(x-1),w0=a0(0),we=a0(xe),se=a0(xe+.5)-a0(xe-.5),ke=k2(xe),dk=(k2(xe+3)-k2(xe))/3;
+    const k2=x=>a0(x+1)-2*a0(x)+a0(x-1),w0=P.flat!=null?P.flat:a0(0),we=a0(xe),se=a0(xe+.5)-a0(xe-.5),ke=k2(xe),dk=(k2(xe+3)-k2(xe))/3;
     // three curvature shapes (constant, growing toward the nose, concentrated at the tip), each integrated twice from the end of the straight run
     const comp=fn=>{const S=new Float64Array(N+1),W=new Float64Array(N+1);for(let i=iS;i<N;i++){const k1=fn(i*dx),k3=fn((i+1)*dx);S[i+1]=S[i]+(k1+k3)/2*dx;W[i+1]=W[i]+S[i]*dx+(2*k1+k3)*dx*dx/6}return {S,W}};
     const C=comp(()=>ke),Lc=comp(x=>-dk*(xe-x)),Bc=comp(x=>-Math.pow(Math.max(0,(xe-x)/D),P.n));
@@ -5454,7 +5455,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 15 · 8:55 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 15 · 9:05 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
