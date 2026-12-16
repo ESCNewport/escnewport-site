@@ -1112,20 +1112,30 @@ function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;const cw=b._
    a hyperbola there: round at the tip, straightening as it runs back). The width at `keep` inches and everything from `to`
    inches back are left exactly as they were. `keep` and `to` are for the 6'6" master and scale with the board's length.
    `n` sets how much of the bend sits close to the tip: higher is a fuller nose. */
-const NOSE_STRAIGHT={strangler:{rho:.5,to:22,n:4,keep:12}};
+/* `pull`: the width at `keep` is taken in by this much (full width, inches). With `ramp` the bend is spread differently: it comes on
+   just ahead of the wide point (between `to` and `ramp`), holds nearly even up the nose, and tightens only into the tip, so the
+   narrower nose is still one curve with no flat spot. */
+const NOSE_STRAIGHT={strangler:{rho:.5,to:36,ramp:31,n:12,keep:18,pull:1.25}};
 const _olNS=new WeakMap();
 function noseStraight(r,b){const P=NOSE_STRAIGHT[b&&b.id];if(!P||!r||r.asym||r.anose||!r.at)return r;if(_olNS.has(r))return _olNS.get(r);
   let o=r;try{const a0=r.at,f=b.len/78,dx=.01,N=Math.round(P.to*f/dx),iK=Math.round(P.keep*f/dx),xe=N*dx,xk=iK*dx;
-    const k2=x=>a0(x+1)-2*a0(x)+a0(x-1),we=a0(xe),se=a0(xe+.5)-a0(xe-.5),wk=a0(xk),ke=k2(xe),dk=(k2(xe+3)-k2(xe))/3;
+    const k2=x=>a0(x+1)-2*a0(x)+a0(x-1),we=a0(xe),se=a0(xe+.5)-a0(xe-.5),wk=a0(xk)-(P.pull||0)*f,ke=k2(xe),dk=(k2(xe+3)-k2(xe))/3;
     // the rails as if they ran on to a sharp corner at the tip: three bend shapes (constant, growing toward the nose, concentrated at the tip), each integrated twice
     const comp=fn=>{const S=new Float64Array(N+1),W=new Float64Array(N+1);for(let i=0;i<N;i++){const k1=fn(i*dx),k3=fn((i+1)*dx);S[i+1]=S[i]+(k1+k3)/2*dx;W[i+1]=W[i]+S[i]*dx+(2*k1+k3)*dx*dx/6}return {S,W}};
-    const C=comp(()=>ke),Lc=comp(x=>-dk*(xe-x)),Bc=comp(x=>-Math.pow(Math.max(0,(xe-x)/xe),P.n));
-    const A=[[1,Lc.S[N],Bc.S[N]],[xe,Lc.W[N],Bc.W[N]],[xk,Lc.W[iK],Bc.W[iK]]];
-    const det=M=>M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]),d0=det(A);
-    // rounding the tip takes a sliver off the width everywhere (width² = rails² − corner²), so the rails are solved a touch wide to land exactly on the old curve at `keep` and at `to`
-    const solve=wv=>{const Te=Math.sqrt(we*we+wv*wv),Tk=Math.sqrt(wk*wk+wv*wv),R=[se*we/Te-C.S[N],Te-wv-C.W[N],Tk-wv-C.W[iK]];return [0,1,2].map(j=>det(A.map((row,i)=>row.map((v,c)=>c===j?R[i]:v)))/d0)};
-    let wv=1,sol=solve(wv);for(let it=0;it<12;it++){wv=4*P.rho/sol[0];sol=solve(wv)}   // tip radius = (corner half-width) × (rail half-slope)
-    const m1=sol[0],lam=sol[1],B=sol[2];
+    const C=comp(()=>ke);
+    const det=M=>M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
+    let Lc,Bc,m1,lam,B,wv;const fits=()=>isFinite(m1)&&m1>0&&lam>=0&&B>=0&&wv>0;
+    for(const nn of P.ramp?[P.n,P.n/2,P.n/4,P.n*2]:[P.n]){Bc=comp(x=>-Math.pow(Math.max(0,(xe-x)/xe),nn));
+    // with `ramp`, shorter boards may need the bend to come on a little closer to the wide point before the three shapes fit: step it back until they do
+    for(let rp=P.ramp?P.ramp*f:0;;rp+=.5){
+      Lc=comp(P.ramp?x=>{const t=Math.max(0,Math.min(1,(xe-x)/(xe-rp)));return -t*t*(3-2*t)}:x=>-dk*(xe-x));
+      const A=[[1,Lc.S[N],Bc.S[N]],[xe,Lc.W[N],Bc.W[N]],[xk,Lc.W[iK],Bc.W[iK]]],d0=det(A);
+      // rounding the tip takes a sliver off the width everywhere (width² = rails² − corner²), so the rails are solved a touch wide to land exactly on the old curve at `keep` and at `to`
+      const solve=wv=>{const Te=Math.sqrt(we*we+wv*wv),Tk=Math.sqrt(wk*wk+wv*wv),R=[se*we/Te-C.S[N],Te-wv-C.W[N],Tk-wv-C.W[iK]];return [0,1,2].map(j=>det(A.map((row,i)=>row.map((v,c)=>c===j?R[i]:v)))/d0)};
+      wv=1;let sol=solve(wv);for(let it=0;it<12;it++){wv=4*P.rho/sol[0];sol=solve(wv)}   // tip radius = (corner half-width) × (rail half-slope)
+      m1=sol[0];lam=sol[1];B=sol[2];
+      if(!P.ramp||fits()||rp+.5>xe-2)break}
+      if(fits())break}
     if(isFinite(m1)&&m1>0&&lam>=0&&B>=0&&wv>0){const T=new Float64Array(N+1);for(let i=0;i<=N;i++){const t=wv+m1*i*dx+C.W[i]+lam*Lc.W[i]+B*Bc.W[i];T[i]=Math.sqrt(Math.max(0,t*t-wv*wv))}
       // the first hundredth of an inch is the round tip itself: follow the square-root shape there rather than a straight chord
       const at=x=>{if(x<0)return 0;if(x>=xe)return a0(x);if(x<dx)return T[1]*Math.sqrt(x/dx);const q=x/dx,i=Math.min(N-1,Math.floor(q)),u=q-i;return T[i]+(T[i+1]-T[i])*u};
@@ -1285,7 +1295,7 @@ function rockerAt(b,x){
 function thickAt(b,x){if(PRO_USE[b.id])return b.th*Math.max(.12,proAt(TPLS[PRO_USE[b.id]].t,x/b.len));const u=x/b.len,c=.47,f=u<c?Math.pow(Math.sin(Math.PI/2*u/c),.9):Math.pow(Math.cos(Math.PI/2*(u-c)/(1-c)),.7);return b.th*Math.max(.16,f)}
 /* fair rocker + deck profile: bottom rocker and deck line each one smooth curve, no kink at the low point or the thick point */
 const PROFILE_FAIR={sycomorus:{pn:2.6,pt:2.3,tmin:.2,c:.47},
- strangler:{pn:2.8,pt:2.64,lp:0.5192,c:.47,tmn:0.2231,tmt:0.2516,n12:0.5278,t12:0.5631,deck:{from:.77,end:.168,keep:[3,12],pa:1,xb:.6,pb:1.8}}};
+ strangler:{pn:2.8,pt:2.64,lp:0.5192,c:.47,tmn:0.1107,tmt:0.2516,n12:0.5278,t12:0.5631,deck:{from:.77,end:.2096,keep:[3,12],pa:1,xb:.6,pb:1.8}}};
 /* deck: one fair deck line, nose to tail. `keep` = [nose, tail] inches: that much of each end keeps its own foil exactly. The nose is
    held for 3″ only: holding it further forces the deck to flatten in a short knuckle (or dip and climb, the S) to reach full thickness.
    With these numbers the bend carries on from the nose section at the same rate, so the first 6″ match the foil above to within 1/64″.
@@ -3905,7 +3915,7 @@ const CAD=(function(){
     hw=Math.max(hw,.002);
     // where the outline closes to a point (nose tip, pin tips) the foam can't stay full thickness: ease it down with the width so the tip is rounded, not a tall knife edge
     const smin=(a,b,k=.12)=>{const h=Math.max(0,Math.min(1,.5+.5*(b-a)/k));return b+(a-b)*h-k*h*(1-h)}; // smooth minimum: no crease where one limit takes over from another
-    const t=Math.max(smin(smin(G.th(x),.1+hw*1.6),.33+.45*Math.sqrt(Math.max(0,Math.min(x,G.L-x)))+(DECK_BLEND[G.b&&G.b.id]?.03*Math.pow(Math.min(x,G.L-x),2):0)),.02) /* deck rolls down over the last inch or so into the nose tip and the tail end. On its own that limit also shaves the deck well back from the ends (a dip ahead of the thick point, which reads as an S); the squared term lifts it clear of everything but the tips */,u=clamp(x/G.L,0,1),RM=RAIL_MOD[G.b&&G.b.id],R=RM?Object.assign({},RAIL_SPEC[G.rail]||RAIL_SPEC.medium,RM):(RAIL_SPEC[G.rail]||RAIL_SPEC.medium),C=comp(G.bot,u,G.botF);
+    const t=Math.max(smin(smin(G.th(x),.1+hw*1.6),(DECK_BLEND[G.b&&G.b.id]?Math.max(.33,G.th(x<G.L/2?0:G.L))+.03*Math.pow(Math.min(x,G.L-x),2):.33)+.45*Math.sqrt(Math.max(0,Math.min(x,G.L-x)))),.02) /* deck rolls down over the last inch or so into the nose tip and the tail end. On its own that limit also shaves the deck well back from the ends (a dip ahead of the thick point, which reads as an S); the squared term lifts it clear of everything but the tips */,u=clamp(x/G.L,0,1),RM=RAIL_MOD[G.b&&G.b.id],R=RM?Object.assign({},RAIL_SPEC[G.rail]||RAIL_SPEC.medium,RM):(RAIL_SPEC[G.rail]||RAIL_SPEC.medium),C=comp(G.bot,u,G.botF);
     const tuck=Math.min(R.tN+(R.tT-R.tN)*(R.te?sm(G.L-R.te[1],G.L-R.te[0],x):sm(R.t0||.35,R.t1||.8,u)),.3*hw),dr=Math.min(R.dr,.45*hw),he=hw-tuck,hd=hw-dr;
     const lim=.3*t,sc=Math.min(1,lim/Math.max(1e-6,C.S+C.D+C.V+C.R));const S=C.S*sc,D=C.D*sc,V=C.V*sc,Rr=C.R*sc;
     const vb=r=>-S*r*r+D*Math.sin(Math.PI*r)+V*r+Rr*r*r,ve=vb(1);
@@ -5491,7 +5501,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 16 · 12:50 AM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 16 · 1:45 AM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
