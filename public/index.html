@@ -1106,31 +1106,29 @@ function tailSmooth(r,b){if(!r||r.asym||r.anose||!r.at||!b)return r;const cw=b._
    for(let i=0;i<=e;i++){const u=i/e;gv[i]=nv[i]+err*u*u}}
   const at=x=>{if(x<=X0||x>L)return a0(x);const f=(x-X0)/.1,i=Math.min(n-2,Math.floor(f)),u=f-i;return gv[i]+(gv[i+1]-gv[i])*u};
   const o=Object.assign({},r,{at});_olTail.set(r,o);return o}
-/* Straight-run nose (per model): the rail runs dead straight for the first `s` inches back from the flat tip, then the bend
-   eases off steadily, never tightening again, all the way to the wide point. The width at `keep` inches and everything from
-   `to` inches back are left exactly as they were. Inches are for the 6'6" master and scale with the board's length
-   (the straight run itself stays `s` inches). `n` sets how much of the bend sits close to the tip: higher is a fuller nose.
-   `r` rounds the two corners where the flat tip meets the straight rails (a true radius, in inches), so the tip blends into the
-   rails with no hard corner or nub; the flat across the tip keeps its width. `flat` overrides that width: with `flat:0` the
-   two corner radii meet on the stringer and the tip is one round arc of radius `r`, with no flat face at all. */
-const NOSE_STRAIGHT={strangler:{s:1,to:22,n:8,keep:12,r:1,flat:0}};
+/* Blended nose (per model): a round tip that flows into the rails as one curve, with the bend easing off steadily, never
+   tightening again, from the very tip all the way to the wide point. No flat face, no corners, no straight run that could read
+   as a facet. `rho` is the radius of the tip itself in inches. Close behind the tip the rails are nearly straight (the curve is
+   a hyperbola there: round at the tip, straightening as it runs back). The width at `keep` inches and everything from `to`
+   inches back are left exactly as they were. `keep` and `to` are for the 6'6" master and scale with the board's length.
+   `n` sets how much of the bend sits close to the tip: higher is a fuller nose. */
+const NOSE_STRAIGHT={strangler:{rho:.5,to:22,n:4,keep:12}};
 const _olNS=new WeakMap();
 function noseStraight(r,b){const P=NOSE_STRAIGHT[b&&b.id];if(!P||!r||r.asym||r.anose||!r.at)return r;if(_olNS.has(r))return _olNS.get(r);
-  let o=r;try{const a0=r.at,f=b.len/78,dx=.01,N=Math.round(P.to*f/dx),iS=Math.round(P.s/dx),iK=Math.round(P.keep*f/dx),xe=N*dx,xs=iS*dx,xk=iK*dx,D=xe-xs;
-    const k2=x=>a0(x+1)-2*a0(x)+a0(x-1),w0=P.flat!=null?P.flat:a0(0),we=a0(xe),se=a0(xe+.5)-a0(xe-.5),ke=k2(xe),dk=(k2(xe+3)-k2(xe))/3;
-    // three curvature shapes (constant, growing toward the nose, concentrated at the tip), each integrated twice from the end of the straight run
-    const comp=fn=>{const S=new Float64Array(N+1),W=new Float64Array(N+1);for(let i=iS;i<N;i++){const k1=fn(i*dx),k3=fn((i+1)*dx);S[i+1]=S[i]+(k1+k3)/2*dx;W[i+1]=W[i]+S[i]*dx+(2*k1+k3)*dx*dx/6}return {S,W}};
-    const C=comp(()=>ke),Lc=comp(x=>-dk*(xe-x)),Bc=comp(x=>-Math.pow(Math.max(0,(xe-x)/D),P.n));
-    // solve for the straight run's slope and the two strengths so the curve meets the old one at `to` (width and slope) and keeps the width at `keep`
-    const A=[[1,Lc.S[N],Bc.S[N]],[xe,Lc.W[N],Bc.W[N]],[xk,Lc.W[iK],Bc.W[iK]]],R=[se-C.S[N],we-w0-C.W[N],a0(xk)-w0-C.W[iK]];
-    const det=M=>M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
-    const d0=det(A),solve=wv=>{const Rv=[R[0],R[1]-(wv-w0),R[2]-(wv-w0)];return [0,1,2].map(j=>det(A.map((row,i)=>row.map((v,c)=>c===j?Rv[i]:v)))/d0)};
-    // with rounded tip corners the straight rails aim at a point a little outside the flat (wv), so the flat itself keeps its width
-    const rho=Math.max(0,P.r||0),out=mh=>rho*(Math.sqrt(1+mh*mh)-mh);let wv=w0,sol=solve(wv);
-    for(let it=0;it<8&&rho>0;it++){wv=w0+2*out(sol[0]/2);sol=solve(wv)}
-    const m1=sol[0],lam=sol[1],B=sol[2],mh=m1/2,xt=rho*(1-mh/Math.sqrt(1+mh*mh));
-    if(isFinite(m1)&&m1>0&&lam>=0&&B>=0&&xt<xs){const T=new Float64Array(N+1);for(let i=0;i<=N;i++)T[i]=wv+m1*i*dx+C.W[i]+lam*Lc.W[i]+B*Bc.W[i];
-      const at=x=>{if(x<0)return 0;if(x>=xe)return a0(x);if(x<xt)return w0+2*Math.sqrt(Math.max(0,rho*rho-(x-rho)*(x-rho)));const q=x/dx,i=Math.min(N-1,Math.floor(q)),u=q-i;return T[i]+(T[i+1]-T[i])*u};
+  let o=r;try{const a0=r.at,f=b.len/78,dx=.01,N=Math.round(P.to*f/dx),iK=Math.round(P.keep*f/dx),xe=N*dx,xk=iK*dx;
+    const k2=x=>a0(x+1)-2*a0(x)+a0(x-1),we=a0(xe),se=a0(xe+.5)-a0(xe-.5),wk=a0(xk),ke=k2(xe),dk=(k2(xe+3)-k2(xe))/3;
+    // the rails as if they ran on to a sharp corner at the tip: three bend shapes (constant, growing toward the nose, concentrated at the tip), each integrated twice
+    const comp=fn=>{const S=new Float64Array(N+1),W=new Float64Array(N+1);for(let i=0;i<N;i++){const k1=fn(i*dx),k3=fn((i+1)*dx);S[i+1]=S[i]+(k1+k3)/2*dx;W[i+1]=W[i]+S[i]*dx+(2*k1+k3)*dx*dx/6}return {S,W}};
+    const C=comp(()=>ke),Lc=comp(x=>-dk*(xe-x)),Bc=comp(x=>-Math.pow(Math.max(0,(xe-x)/xe),P.n));
+    const A=[[1,Lc.S[N],Bc.S[N]],[xe,Lc.W[N],Bc.W[N]],[xk,Lc.W[iK],Bc.W[iK]]];
+    const det=M=>M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]),d0=det(A);
+    // rounding the tip takes a sliver off the width everywhere (width² = rails² − corner²), so the rails are solved a touch wide to land exactly on the old curve at `keep` and at `to`
+    const solve=wv=>{const Te=Math.sqrt(we*we+wv*wv),Tk=Math.sqrt(wk*wk+wv*wv),R=[se*we/Te-C.S[N],Te-wv-C.W[N],Tk-wv-C.W[iK]];return [0,1,2].map(j=>det(A.map((row,i)=>row.map((v,c)=>c===j?R[i]:v)))/d0)};
+    let wv=1,sol=solve(wv);for(let it=0;it<12;it++){wv=4*P.rho/sol[0];sol=solve(wv)}   // tip radius = (corner half-width) × (rail half-slope)
+    const m1=sol[0],lam=sol[1],B=sol[2];
+    if(isFinite(m1)&&m1>0&&lam>=0&&B>=0&&wv>0){const T=new Float64Array(N+1);for(let i=0;i<=N;i++){const t=wv+m1*i*dx+C.W[i]+lam*Lc.W[i]+B*Bc.W[i];T[i]=Math.sqrt(Math.max(0,t*t-wv*wv))}
+      // the first hundredth of an inch is the round tip itself: follow the square-root shape there rather than a straight chord
+      const at=x=>{if(x<0)return 0;if(x>=xe)return a0(x);if(x<dx)return T[1]*Math.sqrt(x/dx);const q=x/dx,i=Math.min(N-1,Math.floor(q)),u=q-i;return T[i]+(T[i+1]-T[i])*u};
       o=Object.assign({},r,{at})}}catch(e){o=r}
   _olNS.set(r,o);return o}
 function outline(b){return tailSmooth(noseStraight(noseRound(outline1(b),b),b),b)}
@@ -5455,7 +5453,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 15 · 9:05 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 15 · 9:20 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
