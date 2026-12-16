@@ -1285,7 +1285,10 @@ function rockerAt(b,x){
 function thickAt(b,x){if(PRO_USE[b.id])return b.th*Math.max(.12,proAt(TPLS[PRO_USE[b.id]].t,x/b.len));const u=x/b.len,c=.47,f=u<c?Math.pow(Math.sin(Math.PI/2*u/c),.9):Math.pow(Math.cos(Math.PI/2*(u-c)/(1-c)),.7);return b.th*Math.max(.16,f)}
 /* fair rocker + deck profile: bottom rocker and deck line each one smooth curve, no kink at the low point or the thick point */
 const PROFILE_FAIR={sycomorus:{pn:2.6,pt:2.3,tmin:.2,c:.47},
- strangler:{pn:2.8,pt:2.64,lp:0.5192,c:.47,tmn:0.2231,tmt:0.2516,n12:0.5278,t12:0.5631}};
+ strangler:{pn:2.8,pt:2.64,lp:0.5192,c:.47,tmn:0.2231,tmt:0.2516,n12:0.5278,t12:0.5631,dkt:{from:.77,end:.168}}};
+/* dkt: fair deck line through the tail. From `from` (share of the length, where the deck is at its lowest) back to the tail, the deck
+   rises on one gentle, even curve and no longer flips up with the bottom's tail rocker. `end` is the foil thickness at the tail tip as a
+   share of the board's thickness. Thickness forward of `from`, including at 12″ up from the tail, is unchanged. */
 {const rk0=rockerAt,th0=thickAt;
  rockerAt=function(b,x){const P=PROFILE_FAIR[b.id];if(!P)return rk0(b,x);const R=b.r||{n:4.5,t:2},xl=b.len*(P.lp||R.lp||.5);
    return x<xl?R.n*Math.pow(Math.max(0,(xl-x)/xl),P.pn):R.t*Math.pow(Math.max(0,(x-xl)/(b.len-xl)),P.pt)};
@@ -1293,7 +1296,10 @@ const PROFILE_FAIR={sycomorus:{pn:2.6,pt:2.3,tmin:.2,c:.47},
    const qOf=(tgt,w,uu,tm)=>{const g=(tgt/b.th-tm)/(1-tm),z=1-Math.pow((uu-c)/w,2);return Math.log(Math.max(1e-4,Math.min(.9999,g)))/Math.log(z)};
    const nT=P.n12!=null?P.n12*b.th:R.ne,tT12=P.t12!=null?P.t12*b.th:R.te;
    const qn=nT?qOf(nT,c,12/b.len,tN):.55,qt=tT12?qOf(tT12,1-c,1-12/b.len,tT):.55;
-   const w=u<c?c:1-c,q=u<c?qn:qt,tm=u<c?tN:tT;return b.th*(tm+(1-tm)*Math.pow(Math.max(0,1-Math.pow((u-c)/w,2)),q))};
+   const base=uu=>{const w=uu<c?c:1-c,q=uu<c?qn:qt,tm=uu<c?tN:tT;return b.th*(tm+(1-tm)*Math.pow(Math.max(0,1-Math.pow((uu-c)/w,2)),q))};
+   const K=P.dkt;if(!K||u<=K.from)return base(u);
+   const L=b.len,x0=K.from*L,h=.25,dk=xx=>rockerAt(b,xx)+base(xx/L),D0=dk(x0),s0=(dk(x0+h)-dk(x0-h))/(2*h),De=rockerAt(b,L)+K.end*b.th,d=L-x0,a=(De-D0-s0*d)/(d*d),xx=Math.min(L,x);
+   return Math.max(.05,D0+s0*(xx-x0)+a*(xx-x0)*(xx-x0)-rockerAt(b,xx))};
 }
 /* ================= Tail block width · rail viewer · order paperwork & sharing ================= */
 const TAILNM={squash:'Squash',swallow:'Swallow',dove:'Rounded swallow',rsquash:'Rounded squash',bsquash:'Squash, bump wings',round:'Round',roundpin:'Round pin',pin:'Pin',square:'Square'};
@@ -3837,6 +3843,10 @@ const CAD=(function(){
     model:  {rt:.84,dr:2.05,a:.38,nu:2.4,tN:.625,tT:.235,nl:2.3}};
   // per-model rail tweaks: Strangler gets a softer, rounder tuck through the nose that eases evenly into the rest of the board
   const RAIL_MOD={strangler:{tN:.85,nl:1.7,t0:.12,t1:.75}};
+  // models whose deck and upper rail are one continuous curve from the stringer to the rail's widest point: the deck crowns and rolls
+  // straight into the rail with no flat shelf or shoulder where the two used to meet. The rail keeps its own fullness (it still passes
+  // through the same shoulder point), so pinched, medium and full rails stay different.
+  const DECK_BLEND={strangler:1};
   const RAIL_DEF={altissima:'model'}; // models that keep the app's original Model rails
   const RAIL_CAT={'Shortboards':'medium','Fish & Twins':'6040','Retro':'6040','Mid-lengths':'6040','Longboards':'5050','Guns & Step-ups':'pinched'};
   function railDef(b){if(RAIL_DEF[b.id])return RAIL_DEF[b.id];const t=(b.blurb||'').toLowerCase();
@@ -3877,6 +3887,9 @@ const CAD=(function(){
     const rt=clamp(1-(1-R.rt)*G.dome,.5,.99),vd=ve+rt*(t-ve),va=ve+R.a*(vd-ve),P=[];
     for(let i=0;i<NB;i++){const r=i/(NB-1);P.push([r*he,vb(r)])}
     for(let i=1;i<=NL;i++){const th=Math.PI/2*i/NL;P.push([he+tuck*Math.pow(Math.sin(th),2/R.nl),va-(va-ve)*Math.pow(Math.cos(th),2/R.nl)])}
+    if(DECK_BLEND[G.b&&G.b.id]&&t-va>1e-4&&hd>1e-4&&hd<hw){const q=R.nu,g=Math.pow(clamp((vd-va)/(t-va),.05,.995),q),pw=clamp(Math.log(1-g)/Math.log(hd/hw),1.6,12),M=NU+ND;
+      for(let i=1;i<=M;i++){const th=Math.PI/2*i/M;P.push([i===M?0:hw*Math.pow(Math.cos(th),2/pw),va+(t-va)*Math.pow(Math.sin(th),2/q)])}
+      return P}
     for(let i=1;i<=NU;i++){const th=Math.PI/2*i/NU;P.push([hd+dr*Math.pow(Math.cos(th),2/R.nu),va+(vd-va)*Math.pow(Math.sin(th),2/R.nu)])}
     for(let i=1;i<=ND;i++){const h=hd*(1-i/ND);P.push([h,vd+(t-vd)*(.5+.5*Math.cos(Math.PI*h/Math.max(hd,1e-6)))])}
     return P}
@@ -5453,7 +5466,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 15 · 9:20 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 15 · 9:45 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
