@@ -1285,7 +1285,7 @@ function rockerAt(b,x){
 function thickAt(b,x){if(PRO_USE[b.id])return b.th*Math.max(.12,proAt(TPLS[PRO_USE[b.id]].t,x/b.len));const u=x/b.len,c=.47,f=u<c?Math.pow(Math.sin(Math.PI/2*u/c),.9):Math.pow(Math.cos(Math.PI/2*(u-c)/(1-c)),.7);return b.th*Math.max(.16,f)}
 /* fair rocker + deck profile: bottom rocker and deck line each one smooth curve, no kink at the low point or the thick point */
 const PROFILE_FAIR={sycomorus:{pn:2.6,pt:2.3,tmin:.2,c:.47},
- strangler:{pn:2.8,pt:2.64,lp:0.5192,c:.47,tmn:0.1107,tmt:0.2516,n12:0.5278,t12:0.5631,flatN:1,deck:{from:.77,end:.2096,keep:[3,12],pa:1,xb:.6,pb:1.8}}};
+ strangler:{pn:2.8,pt:2.64,lp:0.5192,c:.47,tmn:0.1610,tmt:0.2516,n12:0.5278,t12:0.5631,flatN:1,deck:{from:.77,end:.2600,keep:[3,12],pa:1,xb:.6,pb:1.8}}};
 /* deck: one fair deck line, nose to tail. `keep` = [nose, tail] inches: that much of each end keeps its own foil exactly. The nose is
    held for 3″ only: holding it further forces the deck to flatten in a short knuckle (or dip and climb, the S) to reach full thickness.
    With these numbers the bend carries on from the nose section at the same rate, so the first 6″ match the foil above to within 1/64″.
@@ -5501,7 +5501,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 16 · 10:35 AM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 16 · 2:35 PM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
