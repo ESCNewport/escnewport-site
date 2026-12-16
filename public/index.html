@@ -3872,6 +3872,7 @@ const CAD=(function(){
   // straight into the rail with no flat shelf or shoulder where the two used to meet. The rail keeps its own fullness (it still passes
   // through the same shoulder point), so pinched, medium and full rails stay different.
   const DECK_BLEND={strangler:1};
+  const NOSE_FLIP={r:.3,h:.12}; // blended-deck models: how far back from the nose tip the bottom starts to turn up (inches), and how high it turns up at the very tip
   const RAIL_DEF={altissima:'model'}; // models that keep the app's original Model rails
   const RAIL_CAT={'Shortboards':'medium','Fish & Twins':'6040','Retro':'6040','Mid-lengths':'6040','Longboards':'5050','Guns & Step-ups':'pinched'};
   function railDef(b){if(RAIL_DEF[b.id])return RAIL_DEF[b.id];const t=(b.blurb||'').toLowerCase();
@@ -3916,6 +3917,9 @@ const CAD=(function(){
     for(let i=1;i<=NL;i++){const th=Math.PI/2*i/NL;P.push([he+tuck*Math.pow(Math.sin(th),2/R.nl),va-(va-ve)*Math.pow(Math.cos(th),2/R.nl)])}
     if(DECK_BLEND[G.b&&G.b.id]&&t-va>1e-4&&hd>1e-4&&hd<hw){const q=R.nu,g=Math.pow(clamp((vd-va)/(t-va),.05,.995),q),pw=clamp(Math.log(1-g)/Math.log(hd/hw),1.6,12),M=NU+ND;
       for(let i=1;i<=M;i++){const th=Math.PI/2*i/M;P.push([i===M?0:hw*Math.pow(Math.cos(th),2/pw),va+(t-va)*Math.pow(Math.sin(th),2/q)])}
+      // nose tip: the bottom turns up slightly over the last NOSE_FLIP.r inches to meet the deck coming down, the same way the bottom turns up into
+      // the rail along the sides, so the rail carries around the tip. Behind that the bottom is untouched (and flat across: the concave starts further back).
+      if(x<NOSE_FLIP.r){const k=1-Math.max(0,x)/NOSE_FLIP.r,lift=Math.min(NOSE_FLIP.h,.35*G.th(0),.55*t)*(1-Math.sqrt(Math.max(0,1-k*k)));if(lift>0)return P.map(p=>[p[0],lift+p[1]*(t-lift)/t])}
       return P}
     for(let i=1;i<=NU;i++){const th=Math.PI/2*i/NU;P.push([hd+dr*Math.pow(Math.cos(th),2/R.nu),va+(vd-va)*Math.pow(Math.sin(th),2/R.nu)])}
     for(let i=1;i<=ND;i++){const h=hd*(1-i/ND);P.push([h,vd+(t-vd)*(.5+.5*Math.cos(Math.PI*h/Math.max(hd,1e-6)))])}
@@ -5493,7 +5497,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 16 · 9:55 AM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 16 · 10:20 AM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
