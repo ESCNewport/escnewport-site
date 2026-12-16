@@ -1285,10 +1285,13 @@ function rockerAt(b,x){
 function thickAt(b,x){if(PRO_USE[b.id])return b.th*Math.max(.12,proAt(TPLS[PRO_USE[b.id]].t,x/b.len));const u=x/b.len,c=.47,f=u<c?Math.pow(Math.sin(Math.PI/2*u/c),.9):Math.pow(Math.cos(Math.PI/2*(u-c)/(1-c)),.7);return b.th*Math.max(.16,f)}
 /* fair rocker + deck profile: bottom rocker and deck line each one smooth curve, no kink at the low point or the thick point */
 const PROFILE_FAIR={sycomorus:{pn:2.6,pt:2.3,tmin:.2,c:.47},
- strangler:{pn:2.8,pt:2.64,lp:0.5192,c:.47,tmn:0.2231,tmt:0.2516,n12:0.5278,t12:0.5631,dkt:{from:.77,end:.168}}};
-/* dkt: fair deck line through the tail. From `from` (share of the length, where the deck is at its lowest) back to the tail, the deck
-   rises on one gentle, even curve and no longer flips up with the bottom's tail rocker. `end` is the foil thickness at the tail tip as a
-   share of the board's thickness. Thickness forward of `from`, including at 12″ up from the tail, is unchanged. */
+ strangler:{pn:2.8,pt:2.64,lp:0.5192,c:.47,tmn:0.2231,tmt:0.2516,n12:0.5278,t12:0.5631,deck:{pa:1.5,xb:.6,pb:1.8,end:.168}}};
+/* deck: one fair deck line, nose to tail. The deck along the stringer is a single curve that only ever bends one way (like a rocker
+   curve): it comes down from the nose, runs straight through the middle, and rises gently into the tail. There is no crest under the
+   chest and no hollow behind it, so no S. It is solved to keep the thickness at the nose tip, at 12″ from the nose, at 12″ from the
+   tail, and the board's full thickness at the thick point. `end` is the foil at the tail tip (share of the board's thickness);
+   `pa` shapes how the bend fades back from the nose, `xb` (share of length) and `pb` where and how it comes in toward the tail. */
+const _dkT=new Map();
 {const rk0=rockerAt,th0=thickAt;
  rockerAt=function(b,x){const P=PROFILE_FAIR[b.id];if(!P)return rk0(b,x);const R=b.r||{n:4.5,t:2},xl=b.len*(P.lp||R.lp||.5);
    return x<xl?R.n*Math.pow(Math.max(0,(xl-x)/xl),P.pn):R.t*Math.pow(Math.max(0,(x-xl)/(b.len-xl)),P.pt)};
@@ -1297,9 +1300,23 @@ const PROFILE_FAIR={sycomorus:{pn:2.6,pt:2.3,tmin:.2,c:.47},
    const nT=P.n12!=null?P.n12*b.th:R.ne,tT12=P.t12!=null?P.t12*b.th:R.te;
    const qn=nT?qOf(nT,c,12/b.len,tN):.55,qt=tT12?qOf(tT12,1-c,1-12/b.len,tT):.55;
    const base=uu=>{const w=uu<c?c:1-c,q=uu<c?qn:qt,tm=uu<c?tN:tT;return b.th*(tm+(1-tm)*Math.pow(Math.max(0,1-Math.pow((uu-c)/w,2)),q))};
-   const K=P.dkt;if(!K||u<=K.from)return base(u);
-   const L=b.len,x0=K.from*L,h=.25,dk=xx=>rockerAt(b,xx)+base(xx/L),D0=dk(x0),s0=(dk(x0+h)-dk(x0-h))/(2*h),De=rockerAt(b,L)+K.end*b.th,d=L-x0,a=(De-D0-s0*d)/(d*d),xx=Math.min(L,x);
-   return Math.max(.05,D0+s0*(xx-x0)+a*(xx-x0)*(xx-x0)-rockerAt(b,xx))};
+   const K=P.deck;if(!K)return base(u);
+   const key=b.id+'|'+b.len+'|'+b.th;let T=_dkT.get(key);
+   if(T===undefined){T=null;try{const L=b.len,dx=.05,N=Math.round(L/dx),rk=xx=>rockerAt(b,xx),iA=Math.round(12/dx),iB=Math.round((L-12)/dx);
+     const D0=rk(0)+base(0),DA=rk(iA*dx)+base(iA*dx/L),DB=rk(iB*dx)+base(iB*dx/L),DL=rk(L)+K.end*b.th;
+     // the deck's bend is two one-sided pieces (fading back from the nose, coming in toward the tail), each integrated twice; a straight line carries it between them
+     const integ=g=>{const W=new Float64Array(N+1);let S=0;for(let i=0;i<N;i++){const k1=g(i*dx),k3=g((i+1)*dx);W[i+1]=W[i]+S*dx+(2*k1+k3)*dx*dx/6;S+=(k1+k3)/2*dx}return W};
+     const xb=K.xb*L,Wt=integ(xx=>Math.pow(Math.max(0,(xx-xb)/(L-xb)),K.pb));
+     const det=M=>M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
+     const build=xa=>{const Wn=integ(xx=>Math.pow(Math.max(0,(xa-xx)/xa),K.pa)),A=[[iA*dx,Wn[iA],Wt[iA]],[iB*dx,Wn[iB],Wt[iB]],[L,Wn[N],Wt[N]]],R=[DA-D0,DB-D0,DL-D0],d0=det(A);
+       const sol=[0,1,2].map(j=>det(A.map((row,i)=>row.map((v,cc)=>cc===j?R[i]:v)))/d0),D=new Float64Array(N+1);let tm=0;
+       for(let i=0;i<=N;i++){D[i]=D0+sol[0]*i*dx+sol[1]*Wn[i]+sol[2]*Wt[i];tm=Math.max(tm,D[i]-rk(i*dx))}return {D,tm,ok:sol[1]>=0&&sol[2]>=0}};
+     // how far back the nose bend reaches sets the thick point: search it so the thickest spot is exactly the board's thickness
+     let lo=.15*L,hi=.55*L,r=null;for(let it=0;it<34;it++){const m=(lo+hi)/2;r=build(m);r.tm>b.th?lo=m:hi=m}
+     if(r&&r.ok&&Math.abs(r.tm-b.th)<.02)T={D:r.D,dx,N}}catch(e){T=null}_dkT.set(key,T)}
+   if(!T)return base(u);
+   const xx=Math.max(0,Math.min(b.len,x)),q=xx/T.dx,i=Math.min(T.N-1,Math.floor(q)),f=q-i;
+   return Math.max(.05,T.D[i]+(T.D[i+1]-T.D[i])*f-rockerAt(b,xx))};
 }
 /* ================= Tail block width · rail viewer · order paperwork & sharing ================= */
 const TAILNM={squash:'Squash',swallow:'Swallow',dove:'Rounded swallow',rsquash:'Rounded squash',bsquash:'Squash, bump wings',round:'Round',roundpin:'Round pin',pin:'Pin',square:'Square'};
@@ -3880,7 +3897,7 @@ const CAD=(function(){
     hw=Math.max(hw,.002);
     // where the outline closes to a point (nose tip, pin tips) the foam can't stay full thickness: ease it down with the width so the tip is rounded, not a tall knife edge
     const smin=(a,b,k=.12)=>{const h=Math.max(0,Math.min(1,.5+.5*(b-a)/k));return b+(a-b)*h-k*h*(1-h)}; // smooth minimum: no crease where one limit takes over from another
-    const t=Math.max(smin(smin(G.th(x),.1+hw*1.6),.33+.45*Math.sqrt(Math.max(0,Math.min(x,G.L-x)))),.02) /* deck rolls down over the last inch or so into the nose tip and the tail end */,u=clamp(x/G.L,0,1),RM=RAIL_MOD[G.b&&G.b.id],R=RM?Object.assign({},RAIL_SPEC[G.rail]||RAIL_SPEC.medium,RM):(RAIL_SPEC[G.rail]||RAIL_SPEC.medium),C=comp(G.bot,u,G.botF);
+    const t=Math.max(smin(smin(G.th(x),.1+hw*1.6),.33+.45*Math.sqrt(Math.max(0,Math.min(x,G.L-x)))+(DECK_BLEND[G.b&&G.b.id]?.03*Math.pow(Math.min(x,G.L-x),2):0)),.02) /* deck rolls down over the last inch or so into the nose tip and the tail end. On its own that limit also shaves the deck well back from the ends (a dip ahead of the thick point, which reads as an S); the squared term lifts it clear of everything but the tips */,u=clamp(x/G.L,0,1),RM=RAIL_MOD[G.b&&G.b.id],R=RM?Object.assign({},RAIL_SPEC[G.rail]||RAIL_SPEC.medium,RM):(RAIL_SPEC[G.rail]||RAIL_SPEC.medium),C=comp(G.bot,u,G.botF);
     const tuck=Math.min(R.tN+(R.tT-R.tN)*sm(R.t0||.35,R.t1||.8,u),.3*hw),dr=Math.min(R.dr,.45*hw),he=hw-tuck,hd=hw-dr;
     const lim=.3*t,sc=Math.min(1,lim/Math.max(1e-6,C.S+C.D+C.V+C.R));const S=C.S*sc,D=C.D*sc,V=C.V*sc,Rr=C.R*sc;
     const vb=r=>-S*r*r+D*Math.sin(Math.PI*r)+V*r+Rr*r*r,ve=vb(1);
@@ -5466,7 +5483,7 @@ window.HAT_VAR={"ap-cap|#1d211e": "data:image/webp;base64,UklGRmBTAABXRUJQVlA4WA
 })();
 
 /* Version stamp at the bottom of the Shop, so it's easy to tell whether a phone is showing the newest copy. */
-window.ESCN_BUILD='Dec 15 · 9:45 PM';window.ESCN_EMAIL='info@escnewport.com';
+window.ESCN_BUILD='Dec 16 · 12:05 AM';window.ESCN_EMAIL='info@escnewport.com';
 (function(){if(typeof VIEW==='undefined'||!VIEW.shop)return;const _s=VIEW.shop;
   VIEW.shop=function(){return _s.apply(this,arguments)+`<p class="foot" style="text-align:center;margin:28px 0 6px">Questions? <a href="mailto:${window.ESCN_EMAIL}" style="color:inherit;font-weight:600;text-decoration:underline">${window.ESCN_EMAIL}</a> · <a href="/policies" style="color:inherit;font-weight:600;text-decoration:underline">Policies</a></p><p class="foot" style="text-align:center;margin:4px 0 6px;font-size:13px;opacity:.75">ESCN Surfboards · ESCNewport LLC · 864 Production Pl., Newport Beach, CA 92663</p>${window.ESCN_OWNER?`<p class="foot" style="text-align:center;margin:10px 0"><span style="display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(224,164,88,.6)">Signed in as owner · <a href="#" data-ordersopen style="color:inherit;font-weight:700;text-decoration:underline">Orders</a> · <a href="#" data-notifylist style="color:inherit;font-weight:700;text-decoration:underline">Notify list</a> · <a href="#" data-likeslist style="color:inherit;font-weight:700;text-decoration:underline">Likes</a> · <a href="#" data-designslist style="color:inherit;font-weight:700;text-decoration:underline">Designs</a> · <a href="/owner/signout" style="color:inherit;font-weight:700;text-decoration:underline">Sign out</a></span></p>`:''}<p class="foot" style="opacity:.55;font-size:12px">Version ${window.ESCN_BUILD}${window.ESCN_OWNER?'':' · <a href="/owner/login" style="color:inherit">Owner sign-in</a>'}</p>`};
   if(/(^|\.)escnewport\.com$|\.workers\.dev$|^localhost$/.test(location.hostname))fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()).then(m=>{if(m&&m.owner){window.ESCN_OWNER=true;try{typeof render==='function'&&render()}catch(e){}}}).catch(()=>{});
